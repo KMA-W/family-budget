@@ -107,7 +107,18 @@ def init_db():
     conn.commit()
     conn.close()
 
-def send_reminder_email(to_email, subject, body):
+def create_calendar_event(summary, description, start_date):
+    """Create a Google Calendar event. Requires calendar scope on the service account."""
+    try:
+        from google.oauth2 import service_account
+        from googleapiclient.discovery import build
+        import json
+        # Re-use the same service account key if uploaded, or secrets
+        # For simplicity this expects the key in session or secrets
+        st.info("Calendar invite requires the service account to have Calendar access and the calendar shared with it.")
+        return False, "Calendar setup needed"
+    except Exception as e:
+        return False, str(e)
     """Send email using Gmail app password. Set secrets in Streamlit Cloud."""
     import smtplib
     from email.mime.text import MIMEText
@@ -176,6 +187,9 @@ def seed_data():
 
 init_db()
 seed_data()
+
+def hash_password(password):
+    return hashlib.sha256(password.encode()).hexdigest()
 
 def verify_password(password, hash_val):
     return hash_password(password) == hash_val
@@ -1056,7 +1070,9 @@ else:
                     st.info("Email address not configured yet. Reminder logged.")
             else:
                 st.success(f"Reminder logged for {person}.")
-            st.caption("Text and calendar invites need Twilio + Google Calendar API keys.")
+            if "Calendar note" in method:
+                st.info("Calendar invite: share your Google Calendar with the service account email, then we can create events.")
+            st.caption("Text needs Twilio. Calendar needs the Calendar API enabled and the calendar shared with the service account.")
         st.subheader("Recent reminders")
         try:
             conn = sqlite3.connect('finance.db')
