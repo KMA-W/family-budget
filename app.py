@@ -572,22 +572,42 @@ def google_drive_sync():
             )
             service = build('drive', 'v3', credentials=credentials)
             
+            # List everything in the folder (files + subfolders)
             results = service.files().list(
                 q=f"'{folder_id}' in parents and trashed=false",
-                pageSize=50,
+                pageSize=100,
                 fields="files(id, name, mimeType)"
             ).execute()
-            files = results.get('files', [])
+            items = results.get('files', [])
             
-            if not files:
-                st.warning("No files found. Check: (1) files are in the folder, (2) folder is shared with the service account email.")
-                # Debug: try listing shared with me
-                try:
-                    about = service.about().get(fields="user").execute()
-                    st.caption(f"Connected as: {about.get('user', {}).get('emailAddress', 'unknown')}")
-                except:
-                    pass
+            all_files = []
+            for item in items:
+                if item['mimeType'] == 'application/vnd.google-apps.folder':
+                    # Look inside subfolder
+                    sub = service.files().list(
+                        q=f"'{item['id']}' in parents and trashed=false",
+                        pageSize=100,
+                        fields="files(id, name, mimeType)"
+                    ).execute()
+                    for f in sub.get('files', []):
+                        f['folder_name'] = item['name']
+                        all_files.append(f)
+                else:
+                    item['folder_name'] = ""
+                    all_files.append(item)
+            
+            if not all_files:
+                st.warning("No files found (checked top level and subfolders).")
             else:
+                st.success(f"Found {len(all_files)} file(s)")
+                for f in all_files:
+                    display = f"{f.get('folder_name','')} / {f['name']}" if f.get('folder_name') else f['name']
+                    st.write(f"• {display}")
+                    folder = organize_document(f['name'])
+                    if 'organized_docs' not in st.session_state:
+                        st.session_state.organized_docs = []
+                    st.session_state.organized_docs.append({"name": f['name'], "folder": folder})
+                st.info("Files added to Organized Documents.")
                 st.success(f"Found {len(files)} file(s)")
                 for f in files:
                     st.write(f"• {f['name']} ({f['mimeType']})")
