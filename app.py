@@ -26,11 +26,24 @@ st.markdown("""
     .stApp { background-color: #ffffff !important; }
     .stApp * { color: #1d1d1f !important; }
     
-    /* Buttons keep white text */
-    .stButton > button, .stButton > button * {
-        color: #ffffff !important;
-        background: linear-gradient(135deg, #007AFF, #5856D6) !important;
+    /* Bigger app-style buttons */
+    .stButton > button {
+        width: 100% !important;
+        height: 90px !important;
+        min-height: 90px !important;
+        font-size: 15px !important;
+        font-weight: 700 !important;
+        border-radius: 22px !important;
+        background: linear-gradient(145deg, #0A84FF, #5E5CE6) !important;
+        color: white !important;
+        border: none !important;
+        box-shadow: 0 6px 16px rgba(10,132,255,0.25) !important;
     }
+    .stButton > button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(10,132,255,0.35) !important;
+    }
+    .stButton > button * { color: white !important; font-weight: 700 !important; }
     
     /* Login and all text inputs - force light */
     .stTextInput > div > div > input,
@@ -222,17 +235,17 @@ def dashboard():
         goal_text = f"{g['name']} ${g['saved']:,.0f} / ${g['target']:,.0f}"
     st.markdown(f"**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** {goal_text}")
     
-    # Progress bars
+    # Progress bars with amounts
     c1, c2 = st.columns(2)
     with c1:
-        st.caption("Next debt progress")
-        st.progress(0.12, text="CareCredit starting")
+        st.caption("Next debt: CareCredit")
+        st.progress(0.12, text="$635 remaining")
     with c2:
         if 'savings_goal' in st.session_state and st.session_state.savings_goal.get("target", 0) > 0:
             g = st.session_state.savings_goal
             pct = min(g["saved"] / max(g["target"], 1), 1.0)
             st.caption(g["name"])
-            st.progress(pct, text=f"{pct*100:.0f}%")
+            st.progress(pct, text=f"${g['saved']:,.0f} / ${g['target']:,.0f}")
         else:
             st.caption("Savings goal")
             st.progress(0.0, text="Not set")
