@@ -125,28 +125,9 @@ def seed_data():
                          past_due_amount, past_due_status, who_paying, created_by)
                          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', item)
     conn.commit()
-        expenses = [
-            ("Chase Sapphire Preferred (...6904)", 358, "Monthly", "2026-12-04", "Debt Payment", "Autopay on", "6904", 11858.99, 23.9, 0, 358, 0, "No", "Kim", "system"),
-            ("Chase Freedom Unlimited (...2742)", 294, "Monthly", "2026-12-20", "Debt Payment", "Autopay on", "2742", 11099.58, 19.2, 0, 294, 0, "No", "Kim", "system"),
-            ("Dupaco Kia Sorento (...3911)", 464.96, "Monthly", "2026-12-08", "Debt Payment", "8.84% APR, due 8th", "3911", 28725.48, 8.84, 0, 464.96, 0, "No", "Kim", "system"),
-            ("CareCredit", 80, "Monthly", "2026-12-14", "Debt Payment", "Deferred interest, pay by 7/22/27", "", 635, 0, 0, 80, 0, "No", "Kim", "system"),
-            ("Amazon Store Card", 204.92, "Monthly", "", "Debt Payment", "", "", 4467.27, 29.49, 0, 204.92, 0, "No", "Kim", "system"),
-            ("GreenState personal loan", 429.28, "Monthly", "", "Debt Payment", "12.49%", "", 12766.09, 12.49, 0, 429.28, 0, "No", "Kim", "system"),
-            ("GreenState Mastercard", 90, "Monthly", "", "Debt Payment", "", "", 4454.84, 16.3, 0, 90, 0, "No", "Kim", "system"),
-            ("Rollins / Orkin", 323.90, "Monthly", "", "Debt Payment", "21%", "", 3208.44, 21, 0, 323.90, 0, "No", "Kim", "system"),
-            ("Verizon", 453.37, "Monthly", "", "Utility", "Currently high", "", 0, 0, 0, 0, 0, "No", "Kim", "system"),
-            ("Car support to Atlas", 700, "Monthly", "", "Other", "Covers portion of Nissan/Jeep/insurance", "", 0, 0, 0, 0, 0, "No", "Kim", "system"),
-            ("Nissan loan", 450, "Monthly", "2026-12-15", "Debt Payment", "Atlas vehicle", "", 18500, 6.5, 0, 450, 0, "No", "Atlas", "system"),
-            ("Jeep loan", 520, "Monthly", "2026-12-15", "Debt Payment", "Atlas vehicle", "", 22000, 7.2, 0, 520, 0, "No", "Atlas", "system"),
-            ("Auto-Owners insurance", 670, "Monthly", "2026-12-16", "Insurance", "Past due, autopay off", "54-903606-01", 1341.03, 0, 0, 670, 1341.03, "Yes", "Atlas", "system"),
-            ("Discover card", 150, "Monthly", "", "Debt Payment", "Atlas", "", 3200, 22.0, 0, 150, 0, "No", "Atlas", "system"),
-            ("AOC / other", 80, "Monthly", "", "Debt Payment", "Atlas", "", 900, 18.0, 0, 80, 0, "No", "Atlas", "system"),
-            ("Aqua Finance RV", 350, "Monthly", "2026-12-20", "Debt Payment", "RV payment", "", 28000, 9.5, 0, 350, 0, "No", "Atlas", "system"),
-        ]
-        c.executemany('''INSERT INTO expenses (name, amount, frequency, next_due, category, notes,
-                         account_number, current_balance, apr, interest_amount, min_payment,
-                         past_due_amount, past_due_status, who_paying, created_by)
-                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', expenses)
+    # Seed original Kim expenses if none exist
+    c.execute("SELECT COUNT(*) FROM expenses")
+    if c.fetchone()[0] == 0:
         
         unexpected = [
             ("Auto-Owners insurance past due", 1341.03, 0, 1341.03, "2026-12-16", "Atlas", "Insurance", "Policy 54-903606-01, autopay OFF", "Open", "system"),
