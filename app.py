@@ -107,7 +107,26 @@ def init_db():
     conn.commit()
     conn.close()
 
-def hash_password(password):
+def send_reminder_email(to_email, subject, body):
+    """Send email using Gmail app password. Set secrets in Streamlit Cloud."""
+    import smtplib
+    from email.mime.text import MIMEText
+    try:
+        # These should be set as Streamlit secrets
+        gmail_user = st.secrets.get("GMAIL_USER", "")
+        gmail_pass = st.secrets.get("GMAIL_APP_PASSWORD", "")
+        if not gmail_user or not gmail_pass:
+            return False, "Gmail secrets not set"
+        msg = MIMEText(body)
+        msg['Subject'] = subject
+        msg['From'] = gmail_user
+        msg['To'] = to_email
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
+            server.login(gmail_user, gmail_pass)
+            server.send_message(msg)
+        return True, "Sent"
+    except Exception as e:
+        return False, str(e)
     return hashlib.sha256(password.encode()).hexdigest()
 
 def seed_data():
@@ -1021,8 +1040,23 @@ else:
                       (person, ", ".join(method), message, datetime.now().isoformat()))
             conn.commit()
             conn.close()
-            st.success(f"Reminder logged for {person}.")
-            st.info("Full email/calendar/text sending needs API keys. This records it for now.")
+            
+            # Try real email if selected
+            if "Email" in method:
+                # Map person to email (you can expand this)
+                emails = {"Atlas": "atlas@example.com", "Kim": "kim@example.com"}
+                to = emails.get(person, "")
+                if to and to != "atlas@example.com":  # placeholder
+                    ok, result = send_reminder_email(to, "Family Finance Reminder", message)
+                    if ok:
+                        st.success("Email sent!")
+                    else:
+                        st.warning(f"Email not sent: {result}")
+                else:
+                    st.info("Email address not configured yet. Reminder logged.")
+            else:
+                st.success(f"Reminder logged for {person}.")
+            st.caption("Text and calendar invites need Twilio + Google Calendar API keys.")
         st.subheader("Recent reminders")
         try:
             conn = sqlite3.connect('finance.db')
