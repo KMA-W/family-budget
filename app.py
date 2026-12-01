@@ -263,12 +263,22 @@ def dashboard():
             st.session_state.page = 'payoff_plan'
             st.rerun()
     with col3:
-        if st.button("🎯 Savings Goals"):
-            st.session_state.page = 'goals'
+        if st.button("📊 Reports"):
+            st.session_state.page = 'reports'
             st.rerun()
     with col4:
         if st.button("☁️ Drive Sync"):
             st.session_state.page = 'drive_sync'
+            st.rerun()
+    
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("🎯 Savings Goals"):
+            st.session_state.page = 'goals'
+            st.rerun()
+    with col2:
+        if st.button("⚙️ Settings"):
+            st.session_state.page = 'settings'
             st.rerun()
 
 def upload_statement():
@@ -420,7 +430,7 @@ def credits_page():
             st.success("Credits updated")
             st.session_state.page = 'dashboard'
             st.rerun()
-    if st.button("← Back"):
+    if st.button("← Back", key="nav_back_1"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
@@ -450,7 +460,7 @@ def unexpected_page():
             st.success("Saved")
             st.session_state.page = 'dashboard'
             st.rerun()
-    if st.button("← Back"):
+    if st.button("← Back", key="nav_back_2"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
@@ -475,7 +485,7 @@ def reports_page():
         st.subheader("Unexpected Big Bills")
         st.dataframe(unexpected)
     
-    if st.button("← Back"):
+    if st.button("← Back", key="nav_back_3"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
@@ -522,7 +532,7 @@ def google_drive_sync():
             st.error(f"Sync failed: {str(e)}")
             st.caption("Check that the JSON is valid and the folder is shared with the service account.")
     
-    if st.button("← Back"):
+    if st.button("← Back", key="nav_back_4"):
         st.session_state.page = 'dashboard'
         st.rerun()
     st.title("⚙️ Settings")
@@ -553,7 +563,7 @@ def google_drive_sync():
         st.session_state.logged_in = False
         st.session_state.username = None
         st.rerun()
-    if st.button("← Back"):
+    if st.button("← Back", key="nav_back_5"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
@@ -691,7 +701,7 @@ def monthly_plan():
                 for f in files:
                     st.write(f"• {f}")
     
-    if st.button("← Back"):
+    if st.button("← Back", key="nav_back_6"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
@@ -737,7 +747,7 @@ def payoff_plan():
         """)
     
     st.info("Full month-by-month schedule and interest savings can be expanded later.")
-    if st.button("← Back"):
+    if st.button("← Back", key="nav_back_7"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
@@ -767,6 +777,6 @@ else:
         settings_page()
     else:
         st.write(f"Page '{st.session_state.page}' coming soon.")
-        if st.button("← Back to Dashboard"):
+        if st.button("← Back to Dashboard", key="nav_dash_8"):
             st.session_state.page = 'dashboard'
             st.rerun()
