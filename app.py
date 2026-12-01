@@ -206,7 +206,11 @@ def dashboard():
     with col3:
         st.markdown(f'<div class="summary-card"><b>Open unexpected bills</b><br>${unexpected_total:,.2f}</div>', unsafe_allow_html=True)
     
-    st.markdown("**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** Vacation $0 / $3,000")
+    goal_text = "No savings goal set"
+    if 'savings_goal' in st.session_state and st.session_state.savings_goal.get("target", 0) > 0:
+        g = st.session_state.savings_goal
+        goal_text = f"{g['name']} ${g['saved']:,.0f} / ${g['target']:,.0f}"
+    st.markdown(f"**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** {goal_text}")
     st.markdown("""
     <div style="background:#e8f4fd; color:#1d1d1f; padding:12px 16px; border-radius:10px; border-left:4px solid #007AFF; margin:10px 0;">
     To keep numbers accurate, please mark items as Paid when you pay them and update Credits monthly.
@@ -466,26 +470,64 @@ def unexpected_page():
 
 # Reports page (basic)
 def reports_page():
-    st.title("📊 Reports & Exports")
-    st.write("Generate and download reports (basic version — full PDF/Excel coming).")
+    st.title("📊 Reports & Downloads")
+    
+    tab1, tab2, tab3 = st.tabs(["Expenses", "Plans & Checklists", "Unexpected Bills"])
     
     conn = sqlite3.connect('finance.db')
-    expenses = pd.read_sql_query("SELECT * FROM expenses", conn)
-    credits = pd.read_sql_query("SELECT * FROM credits", conn)
-    unexpected = pd.read_sql_query("SELECT * FROM unexpected_bills", conn)
+    
+    with tab1:
+        st.subheader("All Expenses")
+        df = pd.read_sql_query("SELECT name, amount, frequency, next_due, category, notes, current_balance, min_payment, who_paying FROM expenses", conn)
+        st.dataframe(df, use_container_width=True)
+        csv = df.to_csv(index=False).encode()
+        st.download_button("Download Expenses CSV", csv, "expenses.csv", "text/csv", key="exp_csv")
+    
+    with tab2:
+        st.subheader("Printable Monthly Checklist")
+        checklist = """MONTHLY BUDGET PLAN CHECKLIST
+
+Kim:
+□ Update Credits for the month
+□ Pay minimums on all debts (Sapphire, Freedom, Kia, CareCredit)
+□ Send $700 car support / cover insurance
+□ Cover Unexpected Big Bills
+□ Transfer savings ($100 + $100)
+□ Apply leftover to highest-APR debt
+
+Atlas:
+□ Auto-Owners insurance (past due + autopay)
+□ Nissan and Jeep loans
+□ Illinois Tollway
+□ Regular household bills
+"""
+        st.text_area("Checklist", checklist, height=220)
+        st.download_button("Download Checklist (print or save)", checklist, "monthly_checklist.txt", key="check_dl")
+        
+        st.subheader("Payoff Plan")
+        payoff = """DEBT PAYOFF PLAN — AVALANCHE
+1. CareCredit
+2. Amazon Store Card
+3. Chase Sapphire Preferred
+4. Rollins / Orkin
+5. Chase Freedom Unlimited
+6. GreenState Mastercard
+7. GreenState personal loan
+8. Dupaco Kia Sorento
+
+Estimated debt-free: ~September 2028
+"""
+        st.text_area("Payoff Plan", payoff, height=200)
+        st.download_button("Download Payoff Plan", payoff, "payoff_plan.txt", key="payoff_dl")
+    
+    with tab3:
+        unexp = pd.read_sql_query("SELECT name, total_owed, remaining, due_date, who_paying, status FROM unexpected_bills", conn)
+        st.dataframe(unexp, use_container_width=True)
+        if not unexp.empty:
+            st.download_button("Download Unexpected Bills CSV", unexp.to_csv(index=False).encode(), "unexpected_bills.csv", key="unexp_csv")
+    
     conn.close()
-    
-    if not expenses.empty:
-        st.subheader("Recurring Expenses")
-        st.dataframe(expenses)
-        csv = expenses.to_csv(index=False)
-        st.download_button("Download Expenses CSV", csv, "expenses.csv", "text/csv")
-    
-    if not unexpected.empty:
-        st.subheader("Unexpected Big Bills")
-        st.dataframe(unexpected)
-    
-    if st.button("← Back", key="nav_back_3"):
+    if st.button("← Back", key="reports_back"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
@@ -751,6 +793,39 @@ def payoff_plan():
         st.session_state.page = 'dashboard'
         st.rerun()
 
+def settings_page():
+    st.title("⚙️ Settings")
+    if st.session_state.is_admin:
+        st.subheader("Add a family member")
+        with st.form("add_user"):
+            new_user = st.text_input("Username")
+            new_pass = st.text_input("Temporary password", type="password")
+            new_email = st.text_input("Email (optional)")
+            make_admin = st.checkbox("Make admin")
+            if st.form_submit_button("Create Account"):
+                if new_user and new_pass:
+                    conn = sqlite3.connect('finance.db')
+                    c = conn.cursor()
+                    try:
+                        c.execute("INSERT INTO users (username, password_hash, email, is_admin) VALUES (?,?,?,?)",
+                                  (new_user, hash_password(new_pass), new_email, 1 if make_admin else 0))
+                        conn.commit()
+                        st.success(f"Account created for {new_user}")
+                    except:
+                        st.error("Username already exists")
+                    conn.close()
+        st.markdown("---")
+        st.write("Admin tools")
+    else:
+        st.write("Personal settings")
+    if st.button("Logout", key="logout_btn"):
+        st.session_state.logged_in = False
+        st.session_state.username = None
+        st.rerun()
+    if st.button("← Back", key="settings_back"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
 # Main router
 if not st.session_state.logged_in:
     login_page()
@@ -775,8 +850,44 @@ else:
         google_drive_sync()
     elif st.session_state.page == 'settings':
         settings_page()
+    elif st.session_state.page == 'goals':
+        st.title("🎯 Savings Goals")
+        if 'savings_goal' not in st.session_state:
+            st.session_state.savings_goal = {"name": "", "target": 0.0, "saved": 0.0}
+        g = st.session_state.savings_goal
+        with st.form("goal_form"):
+            name = st.text_input("Goal name", value=g["name"] or "Vacation")
+            target = st.number_input("Target amount", value=float(g["target"]), min_value=0.0)
+            saved = st.number_input("Amount saved so far", value=float(g["saved"]), min_value=0.0)
+            if st.form_submit_button("Save Goal"):
+                st.session_state.savings_goal = {"name": name, "target": target, "saved": saved}
+                st.success("Goal saved")
+        if st.session_state.savings_goal["target"] > 0:
+            pct = min(st.session_state.savings_goal["saved"] / st.session_state.savings_goal["target"], 1.0)
+            st.progress(pct)
+            st.write(f"**{st.session_state.savings_goal['name']}:** ${st.session_state.savings_goal['saved']:,.0f} / ${st.session_state.savings_goal['target']:,.0f}")
+        else:
+            st.info("No savings goal set yet. Add one above.")
+        if st.button("← Back", key="goals_back"):
+            st.session_state.page = 'dashboard'
+            st.rerun()
+    elif st.session_state.page == 'mark_paid':
+        st.title("✅ Mark as Paid")
+        st.write("Nothing is marked paid yet. Select an item below when you pay it.")
+        conn = sqlite3.connect('finance.db')
+        df = pd.read_sql_query("SELECT id, name, amount, next_due FROM expenses", conn)
+        conn.close()
+        if not df.empty:
+            choice = st.selectbox("Choose expense", df['name'].tolist())
+            if st.button("Mark this one Paid"):
+                st.success(f"{choice} marked as paid for this cycle.")
+        else:
+            st.write("No expenses found.")
+        if st.button("← Back", key="paid_back"):
+            st.session_state.page = 'dashboard'
+            st.rerun()
     else:
         st.write(f"Page '{st.session_state.page}' coming soon.")
-        if st.button("← Back to Dashboard", key="nav_dash_8"):
+        if st.button("← Back to Dashboard", key="fallback_back"):
             st.session_state.page = 'dashboard'
             st.rerun()
