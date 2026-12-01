@@ -96,8 +96,10 @@ def init_db():
     # Outstanding items / tracking
     c.execute('''CREATE TABLE IF NOT EXISTS outstanding
                  (id INTEGER PRIMARY KEY, username TEXT, item TEXT, status TEXT DEFAULT 'open', created_at TEXT)''')
-    # Indexes for faster lookups
-    c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_who ON expenses(who_paying)')
+    # Organized documents table
+    c.execute('''CREATE TABLE IF NOT EXISTS organized_docs
+                 (id INTEGER PRIMARY KEY, name TEXT, folder TEXT, added_at TEXT)''')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_docs_folder ON organized_docs(folder)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_due ON expenses(next_due)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_unexpected_status ON unexpected_bills(status)')
@@ -235,28 +237,9 @@ def dashboard():
         goal_text = f"{g['name']} ${g['saved']:,.0f} / ${g['target']:,.0f}"
     st.markdown(f"**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** {goal_text}")
     
-    # Progress bars with amounts
-    c1, c2 = st.columns(2)
-    with c1:
-        st.caption("Next debt: CareCredit")
-        st.progress(0.12, text="$635 remaining")
-    with c2:
-        if 'savings_goal' in st.session_state and st.session_state.savings_goal.get("target", 0) > 0:
-            g = st.session_state.savings_goal
-            pct = min(g["saved"] / max(g["target"], 1), 1.0)
-            st.caption(g["name"])
-            st.progress(pct, text=f"${g['saved']:,.0f} / ${g['target']:,.0f}")
-        else:
-            st.caption("Savings goal")
-            st.progress(0.0, text="Not set")
-    
-    # Simple chart
-    st.caption("Monthly overview")
-    chart_data = pd.DataFrame({
-        "Category": ["Minimums", "Unexpected", "Extra to debt"],
-        "Amount": [7673, 3820, 499]
-    })
-    st.bar_chart(chart_data.set_index("Category"))
+    st.markdown("### Remaining this month")
+    st.progress(0.12, text="CareCredit — $635 left")
+    st.caption("Savings goal will appear here once set")
     
     st.markdown("""
     <div style="background:#e8f4fd; color:#1d1d1f; padding:12px 16px; border-radius:10px; border-left:4px solid #007AFF; margin:10px 0;">
@@ -645,6 +628,12 @@ def google_drive_sync():
                     display = f"{f.get('folder_name','')} / {f['name']}" if f.get('folder_name') else f['name']
                     st.write(f"• {display}")
                     folder = organize_document(f['name'])
+                    conn = sqlite3.connect('finance.db')
+                    c = conn.cursor()
+                    c.execute("INSERT INTO organized_docs (name, folder, added_at) VALUES (?,?,?)",
+                              (f['name'], folder, datetime.now().isoformat()))
+                    conn.commit()
+                    conn.close()
                     if 'organized_docs' not in st.session_state:
                         st.session_state.organized_docs = []
                     st.session_state.organized_docs.append({"name": f['name'], "folder": folder})
@@ -898,12 +887,15 @@ else:
         google_drive_sync()
     elif st.session_state.page == 'organized':
         st.title("📁 Organized Documents")
-        if 'organized_docs' not in st.session_state or not st.session_state.organized_docs:
+        conn = sqlite3.connect('finance.db')
+        docs = pd.read_sql_query("SELECT name, folder FROM organized_docs ORDER BY id DESC", conn)
+        conn.close()
+        if docs.empty:
             st.info("No documents organized yet. Upload a statement or sync from Google Drive.")
         else:
             folders = {}
-            for doc in st.session_state.organized_docs:
-                folders.setdefault(doc["folder"], []).append(doc["name"])
+            for _, row in docs.iterrows():
+                folders.setdefault(row["folder"], []).append(row["name"])
             for folder, files in sorted(folders.items(), reverse=True):
                 with st.expander(folder):
                     for f in files:
@@ -947,6 +939,34 @@ else:
         else:
             st.write("No expenses found.")
         if st.button("← Back", key="paid_back"):
+            st.session_state.page = 'dashboard'
+            st.rerun()
+    elif st.session_state.page == 'monthly':
+        st.title("💰 Monthly Total")
+        conn = sqlite3.connect('finance.db')
+        df = pd.read_sql_query("SELECT name, amount, who_paying FROM expenses", conn)
+        conn.close()
+        st.metric("Total monthly minimums", f"${df['amount'].sum():,.2f}")
+        st.dataframe(df, use_container_width=True)
+        if st.button("← Back", key="monthly_back"):
+            st.session_state.page = 'dashboard'
+            st.rerun()
+    elif st.session_state.page == 'all_expenses':
+        st.title("📋 All Expenses")
+        conn = sqlite3.connect('finance.db')
+        df = pd.read_sql_query("SELECT name, amount, next_due, current_balance, category, who_paying FROM expenses ORDER BY who_paying, name", conn)
+        conn.close()
+        st.dataframe(df, use_container_width=True)
+        if st.button("← Back", key="all_back2"):
+            st.session_state.page = 'dashboard'
+            st.rerun()
+    elif st.session_state.page == 'upcoming':
+        st.title("📅 Upcoming")
+        conn = sqlite3.connect('finance.db')
+        df = pd.read_sql_query("SELECT name, next_due, amount, who_paying FROM expenses WHERE next_due != '' ORDER BY next_due", conn)
+        conn.close()
+        st.dataframe(df, use_container_width=True)
+        if st.button("← Back", key="up_back"):
             st.session_state.page = 'dashboard'
             st.rerun()
     else:
