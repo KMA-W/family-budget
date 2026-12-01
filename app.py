@@ -201,7 +201,11 @@ def dashboard():
         st.markdown(f'<div class="summary-card"><b>Open unexpected bills</b><br>${unexpected_total:,.2f}</div>', unsafe_allow_html=True)
     
     st.markdown("**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** Vacation $0 / $3,000")
-    st.info("To keep numbers accurate, please mark items as Paid when you pay them and update Credits monthly.")
+    st.markdown("""
+    <div style="background:#e8f4fd; color:#1d1d1f; padding:12px 16px; border-radius:10px; border-left:4px solid #007AFF; margin:10px 0;">
+    To keep numbers accurate, please mark items as Paid when you pay them and update Credits monthly.
+    </div>
+    """, unsafe_allow_html=True)
     
     st.markdown("---")
     st.markdown("### Quick Actions")
