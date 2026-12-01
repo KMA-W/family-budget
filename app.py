@@ -83,6 +83,9 @@ def init_db():
     conn.commit()
     conn.close()
 
+def hash_password(password):
+    return hashlib.sha256(password.encode()).hexdigest()
+
 def seed_data():
     conn = sqlite3.connect('finance.db')
     c = conn.cursor()
@@ -126,9 +129,6 @@ def seed_data():
 
 init_db()
 seed_data()
-
-def hash_password(password):
-    return hashlib.sha256(password.encode()).hexdigest()
 
 def verify_password(password, hash_val):
     return hash_password(password) == hash_val
