@@ -20,38 +20,42 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# Bold contrast theme
+# Bright Apple-style theme with high-contrast text
 st.markdown("""
 <style>
-    .big-button {
-        background-color: #0066cc;
-        color: white;
-        padding: 20px;
-        border-radius: 15px;
-        text-align: center;
-        font-size: 18px;
-        font-weight: bold;
-        margin: 10px;
-        cursor: pointer;
-        border: none;
-        width: 100%;
-    }
-    .big-button:hover {
-        background-color: #004d99;
-    }
-    .summary-card {
-        background-color: #f0f4f8;
-        padding: 15px;
-        border-radius: 10px;
-        margin-bottom: 10px;
-        border-left: 5px solid #0066cc;
+    .stApp {
+        background-color: #f5f7fa;
+        color: #1d1d1f;
     }
     .stButton > button {
         width: 100%;
-        height: 80px;
+        height: 100px;
+        font-size: 18px;
+        font-weight: 600;
+        border-radius: 20px;
+        background: linear-gradient(135deg, #007AFF, #5856D6);
+        color: white !important;
+        border: none;
+        box-shadow: 0 4px 12px rgba(0,122,255,0.3);
+    }
+    .stButton > button:hover {
+        background: linear-gradient(135deg, #0051D5, #3634A3);
+        color: white !important;
+    }
+    .summary-card {
+        background: white;
+        color: #1d1d1f;
+        padding: 20px;
+        border-radius: 16px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        border-left: 6px solid #007AFF;
+    }
+    .summary-card b {
+        color: #1d1d1f;
         font-size: 16px;
-        font-weight: bold;
-        border-radius: 12px;
+    }
+    h1, h2, h3, p, div {
+        color: #1d1d1f;
     }
 </style>
 """, unsafe_allow_html=True)
