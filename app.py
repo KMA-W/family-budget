@@ -536,12 +536,6 @@ def organize_document(filename, text=""):
     
     return f"{best_folder} → {year} → {month}"
 
-# ... later in monthly_plan display ...
-        for folder, files in sorted(folders.items(), reverse=True):  # newest year/month first
-            with st.expander(folder):
-                for f in files:
-                    st.write(f"• {f}")
-
 def monthly_plan():
     st.title("📅 Monthly Budget Plan")
     
