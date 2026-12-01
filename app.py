@@ -20,38 +20,36 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# Maximum readability override
+# Comprehensive readability fix
 st.markdown("""
 <style>
     .stApp { background-color: #ffffff !important; }
-    /* Force ALL text dark */
-    .stApp * {
-        color: #1d1d1f !important;
-    }
-    /* Exception: buttons keep white text */
+    .stApp * { color: #1d1d1f !important; }
+    
+    /* Buttons keep white text */
     .stButton > button, .stButton > button * {
-        color: white !important;
+        color: #ffffff !important;
         background: linear-gradient(135deg, #007AFF, #5856D6) !important;
     }
-    /* Info / success / warning boxes */
-    .stAlert, .stInfo, .stSuccess, .stWarning, .stError {
-        background-color: #f2f2f7 !important;
+    
+    /* Date input and all form controls */
+    .stDateInput input, .stDateInput div, [data-baseweb="input"], 
+    input[type="date"], .stSelectbox, .stNumberInput {
+        background-color: #ffffff !important;
         color: #1d1d1f !important;
-        border: 1px solid #d1d1d6 !important;
+        border: 1px solid #c7c7cc !important;
     }
-    .stAlert *, .stInfo *, .stSuccess * {
-        color: #1d1d1f !important;
-        background-color: transparent !important;
-    }
-    /* Inputs and file uploader */
-    input, textarea, [data-testid="stFileUploader"], [data-testid="stFileUploader"] * {
+    .stDateInput * {
         background-color: #ffffff !important;
         color: #1d1d1f !important;
     }
-    [data-testid="stFileUploader"] {
-        border: 1px solid #d1d1d6 !important;
-        border-radius: 8px;
+    
+    /* Alerts */
+    .stAlert, [data-testid="stAlert"] {
+        background-color: #f2f2f7 !important;
+        color: #1d1d1f !important;
     }
+    .stAlert * { color: #1d1d1f !important; }
 </style>
 """, unsafe_allow_html=True)
 
