@@ -1,0 +1,697 @@
+import streamlit as st
+import pandas as pd
+import sqlite3
+from datetime import datetime, timedelta
+import hashlib
+import secrets
+from pypdf import PdfReader
+from io import BytesIO
+from rapidfuzz import fuzz, process
+
+# ... existing imports ...
+
+# ... existing code up to seed_data ...
+
+# Page config
+st.set_page_config(
+    page_title="Family Finance Manager",
+    page_icon="💰",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
+
+# Bold contrast theme
+st.markdown("""
+<style>
+    .big-button {
+        background-color: #0066cc;
+        color: white;
+        padding: 20px;
+        border-radius: 15px;
+        text-align: center;
+        font-size: 18px;
+        font-weight: bold;
+        margin: 10px;
+        cursor: pointer;
+        border: none;
+        width: 100%;
+    }
+    .big-button:hover {
+        background-color: #004d99;
+    }
+    .summary-card {
+        background-color: #f0f4f8;
+        padding: 15px;
+        border-radius: 10px;
+        margin-bottom: 10px;
+        border-left: 5px solid #0066cc;
+    }
+    .stButton > button {
+        width: 100%;
+        height: 80px;
+        font-size: 16px;
+        font-weight: bold;
+        border-radius: 12px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# Database setup
+def init_db():
+    conn = sqlite3.connect('finance.db')
+    c = conn.cursor()
+    # Users table
+    c.execute('''CREATE TABLE IF NOT EXISTS users
+                 (id INTEGER PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, email TEXT, is_admin INTEGER DEFAULT 0,
+                  last_login TEXT, theme TEXT DEFAULT 'bold')''')
+    # Recurring expenses
+    c.execute('''CREATE TABLE IF NOT EXISTS expenses
+                 (id INTEGER PRIMARY KEY, name TEXT, amount REAL, frequency TEXT, next_due TEXT,
+                  category TEXT, notes TEXT, account_number TEXT, current_balance REAL, apr REAL,
+                  interest_amount REAL, min_payment REAL, past_due_amount REAL, past_due_status TEXT,
+                  who_paying TEXT, created_by TEXT)''')
+    # Monthly credits
+    c.execute('''CREATE TABLE IF NOT EXISTS credits
+                 (id INTEGER PRIMARY KEY, month TEXT, amount REAL, notes TEXT, updated_by TEXT, updated_at TEXT)''')
+    # Unexpected big bills
+    c.execute('''CREATE TABLE IF NOT EXISTS unexpected_bills
+                 (id INTEGER PRIMARY KEY, name TEXT, total_owed REAL, amount_paid REAL, remaining REAL,
+                  due_date TEXT, who_paying TEXT, category TEXT, notes TEXT, status TEXT, created_by TEXT)''')
+    # Outstanding items / tracking
+    c.execute('''CREATE TABLE IF NOT EXISTS outstanding
+                 (id INTEGER PRIMARY KEY, username TEXT, item TEXT, status TEXT DEFAULT 'open', created_at TEXT)''')
+    conn.commit()
+    conn.close()
+
+def seed_data():
+    conn = sqlite3.connect('finance.db')
+    c = conn.cursor()
+    # Default admin user
+    c.execute("SELECT COUNT(*) FROM users")
+    if c.fetchone()[0] == 0:
+        c.execute("INSERT INTO users (username, password_hash, email, is_admin) VALUES (?,?,?,?)",
+                  ("kim", hash_password("password"), "kim@example.com", 1))
+        c.execute("INSERT INTO users (username, password_hash, email, is_admin) VALUES (?,?,?,?)",
+                  ("atlas", hash_password("password"), "atlas@example.com", 0))
+    # Seed expenses only if empty
+    c.execute("SELECT COUNT(*) FROM expenses")
+    if c.fetchone()[0] == 0:
+        expenses = [
+            ("Chase Sapphire Preferred (...6904)", 358, "Monthly", "2026-12-04", "Debt Payment", "Autopay on", "6904", 11858.99, 23.9, 0, 358, 0, "No", "Kim", "system"),
+            ("Chase Freedom Unlimited (...2742)", 294, "Monthly", "2026-12-20", "Debt Payment", "Autopay on", "2742", 11099.58, 19.2, 0, 294, 0, "No", "Kim", "system"),
+            ("Dupaco Kia Sorento (...3911)", 464.96, "Monthly", "2026-12-08", "Debt Payment", "8.84% APR, due 8th", "3911", 28725.48, 8.84, 0, 464.96, 0, "No", "Kim", "system"),
+            ("CareCredit", 80, "Monthly", "2026-12-14", "Debt Payment", "Deferred interest, pay by 7/22/27", "", 635, 0, 0, 80, 0, "No", "Kim", "system"),
+            ("Amazon Store Card", 204.92, "Monthly", "", "Debt Payment", "", "", 4467.27, 29.49, 0, 204.92, 0, "No", "Kim", "system"),
+            ("GreenState personal loan", 429.28, "Monthly", "", "Debt Payment", "12.49%", "", 12766.09, 12.49, 0, 429.28, 0, "No", "Kim", "system"),
+            ("GreenState Mastercard", 90, "Monthly", "", "Debt Payment", "", "", 4454.84, 16.3, 0, 90, 0, "No", "Kim", "system"),
+            ("Rollins / Orkin", 323.90, "Monthly", "", "Debt Payment", "21%", "", 3208.44, 21, 0, 323.90, 0, "No", "Kim", "system"),
+            ("Verizon", 453.37, "Monthly", "", "Utility", "Currently high", "", 0, 0, 0, 0, 0, "No", "Kim", "system"),
+            ("Car support to Atlas", 700, "Monthly", "", "Other", "Covers portion of Nissan/Jeep/insurance", "", 0, 0, 0, 0, 0, "No", "Kim", "system"),
+        ]
+        c.executemany('''INSERT INTO expenses (name, amount, frequency, next_due, category, notes,
+                         account_number, current_balance, apr, interest_amount, min_payment,
+                         past_due_amount, past_due_status, who_paying, created_by)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', expenses)
+        
+        unexpected = [
+            ("Auto-Owners insurance past due", 1341.03, 0, 1341.03, "2026-12-16", "Atlas", "Insurance", "Policy 54-903606-01, autopay OFF", "Open", "system"),
+            ("Banner Life annual", 1167.45, 0, 1167.45, "2026-12-05", "Kim", "Insurance", "Policy ending 4735", "Open", "system"),
+            ("Illinois Tollway (Jeep)", 511.60, 0, 511.60, "2026-12-10", "Atlas", "Tolls", "", "Open", "system"),
+        ]
+        c.executemany('''INSERT INTO unexpected_bills (name, total_owed, amount_paid, remaining, due_date,
+                         who_paying, category, notes, status, created_by)
+                         VALUES (?,?,?,?,?,?,?,?,?,?)''', unexpected)
+    conn.commit()
+    conn.close()
+
+init_db()
+seed_data()
+
+def hash_password(password):
+    return hashlib.sha256(password.encode()).hexdigest()
+
+def verify_password(password, hash_val):
+    return hash_password(password) == hash_val
+
+# Simple session state for auth
+if 'logged_in' not in st.session_state:
+    st.session_state.logged_in = False
+if 'username' not in st.session_state:
+    st.session_state.username = None
+if 'is_admin' not in st.session_state:
+    st.session_state.is_admin = False
+if 'page' not in st.session_state:
+    st.session_state.page = 'dashboard'
+
+# Login page
+def login_page():
+    st.title("💰 Family Finance Manager")
+    st.markdown("### Login")
+    
+    tab1, tab2 = st.tabs(["Login", "Forgot Password"])
+    
+    with tab1:
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")
+        if st.button("Login", type="primary"):
+            conn = sqlite3.connect('finance.db')
+            c = conn.cursor()
+            c.execute("SELECT password_hash, is_admin FROM users WHERE username=?", (username,))
+            result = c.fetchone()
+            conn.close()
+            if result and verify_password(password, result[0]):
+                st.session_state.logged_in = True
+                st.session_state.username = username
+                st.session_state.is_admin = bool(result[1])
+                # Update last login
+                conn = sqlite3.connect('finance.db')
+                c = conn.cursor()
+                c.execute("UPDATE users SET last_login=? WHERE username=?", (datetime.now().isoformat(), username))
+                conn.commit()
+                conn.close()
+                st.rerun()
+            else:
+                st.error("Invalid username or password")
+    
+    with tab2:
+        st.info("Password reset: Enter your username and email. A reset link will be sent (placeholder for now).")
+        reset_user = st.text_input("Username for reset")
+        reset_email = st.text_input("Email")
+        if st.button("Send Reset Link"):
+            st.success("Reset instructions sent (demo mode). In full version this emails a secure link.")
+
+# Dashboard
+def dashboard():
+    st.title(f"💰 Welcome, {st.session_state.username}")
+    
+    # Top summary section
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.markdown('<div class="summary-card"><b>Credits this month</b><br>$0.00</div>', unsafe_allow_html=True)
+    with col2:
+        st.markdown('<div class="summary-card"><b>Spending this month</b><br>$0.00</div>', unsafe_allow_html=True)
+    with col3:
+        st.markdown('<div class="summary-card"><b>Remaining</b><br>$0.00</div>', unsafe_allow_html=True)
+    
+    st.markdown("**Next debt payoff progress:** Credit Card 1 — 0%  |  **Savings goal:** Vacation $0 / $3,000")
+    st.info("To keep numbers accurate, please mark items as Paid when you pay them and update Credits monthly.")
+    
+    st.markdown("---")
+    st.markdown("### Quick Actions")
+    
+    # Big buttons grid
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        if st.button("📅 Upcoming"):
+            st.session_state.page = 'upcoming'
+            st.rerun()
+    with col2:
+        if st.button("💰 Monthly Total"):
+            st.session_state.page = 'monthly'
+            st.rerun()
+    with col3:
+        if st.button("➕ Add Expense"):
+            st.session_state.page = 'add_expense'
+            st.rerun()
+    with col4:
+        if st.button("📋 All Expenses"):
+            st.session_state.page = 'all_expenses'
+            st.rerun()
+    
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        if st.button("✅ Mark as Paid"):
+            st.session_state.page = 'mark_paid'
+            st.rerun()
+    with col2:
+        if st.button("💵 Credits"):
+            st.session_state.page = 'credits'
+            st.rerun()
+    with col3:
+        if st.button("🧾 Unexpected Big Bill"):
+            st.session_state.page = 'unexpected'
+            st.rerun()
+    with col4:
+        if st.button("📄 Upload Statement"):
+            st.session_state.page = 'upload'
+            st.rerun()
+    
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        if st.button("📅 Monthly Plan"):
+            st.session_state.page = 'monthly_plan'
+            st.rerun()
+    with col2:
+        if st.button("📈 Payoff Plan"):
+            st.session_state.page = 'payoff_plan'
+            st.rerun()
+    with col3:
+        if st.button("🎯 Savings Goals"):
+            st.session_state.page = 'goals'
+            st.rerun()
+    with col4:
+        if st.button("⚙️ Settings"):
+            st.session_state.page = 'settings'
+            st.rerun()
+
+def upload_statement():
+    st.title("📄 Upload Statement")
+    st.write("Upload a PDF, image, or CSV. Review the matches, edit anything that’s wrong, then save.")
+    
+    uploaded = st.file_uploader("Choose a statement", type=["pdf", "png", "jpg", "jpeg", "csv"])
+    
+    if uploaded:
+        text = ""
+        if uploaded.type == "application/pdf":
+            reader = PdfReader(BytesIO(uploaded.read()))
+            for page in reader.pages:
+                text += page.extract_text() or ""
+        elif uploaded.type.startswith("image"):
+            st.image(uploaded)
+            text = "[Image — full OCR would run here]"
+        elif uploaded.type == "text/csv":
+            df = pd.read_csv(uploaded)
+            st.dataframe(df)
+            text = df.to_string()
+        
+        if text:
+            folder = organize_document(uploaded.name, text)
+            if 'organized_docs' not in st.session_state:
+                st.session_state.organized_docs = []
+            st.session_state.organized_docs.append({"name": uploaded.name, "folder": folder})
+            st.success(f"Document organized into: **{folder}**")
+            
+            with st.expander("Raw extracted text"):
+                st.text_area("", text[:3000], height=150)
+            
+            # Improved matching
+            conn = sqlite3.connect('finance.db')
+            expenses = pd.read_sql_query("SELECT id, name, current_balance, min_payment, next_due, category FROM expenses", conn)
+            
+            # Extract candidate numbers
+            numbers = re.findall(r'\$?[\d,]+\.?\d*', text)
+            numbers = [float(n.replace('$','').replace(',','')) for n in numbers if n.replace('$','').replace(',','').replace('.','').isdigit()]
+            
+            st.subheader("Review & Edit Matches (Fuzzy)")
+            updates = []
+            
+            # Fuzzy match
+            expense_names = expenses['name'].tolist()
+            matches = process.extract(text, expense_names, scorer=fuzz.partial_ratio, limit=8, score_cutoff=55)
+            
+            matched_ids = set()
+            for match_name, score, _ in matches:
+                exp_row = expenses[expenses['name'] == match_name]
+                if exp_row.empty:
+                    continue
+                exp = exp_row.iloc[0]
+                matched_ids.add(exp['id'])
+                with st.container():
+                    st.markdown(f"**Match ({int(score)}%): {exp['name']}**")
+                    col1, col2, col3, col4, col5 = st.columns(5)
+                    with col1:
+                        new_balance = st.number_input("New balance", value=float(exp['current_balance'] or 0), key=f"bal_{exp['id']}")
+                    with col2:
+                        new_min = st.number_input("New min payment", value=float(exp['min_payment'] or 0), key=f"min_{exp['id']}")
+                    with col3:
+                        categories = ["Subscription", "Insurance", "Utility", "Debt Payment", "Housing", "Groceries", "Gas", "Medical", "Tolls", "Other"]
+                        new_category = st.selectbox("Category", categories, key=f"cat_{exp['id']}")
+                    with col4:
+                        note_options = ["Water", "Electric", "Gas", "Car insurance", "Health insurance", "Rent/Mortgage", "Groceries", "Gas for vehicles", "Phone", "Internet", "Medical bill", "Toll", "Other"]
+                        note_search = st.text_input("Note (type to filter)", key=f"note_search_{exp['id']}")
+                        filtered_notes = [n for n in note_options if note_search.lower() in n.lower()] if note_search else note_options
+                        new_note = st.selectbox("Select note", filtered_notes, key=f"note_{exp['id']}")
+                    with col5:
+                        apply = st.checkbox("Apply", key=f"apply_{exp['id']}")
+                    if apply:
+                        updates.append((new_balance, new_min, new_category, new_note, exp['id']))
+                    st.divider()
+            
+            if not matched_ids:
+                st.info("No fuzzy matches found. You can still update expenses manually.")
+            
+            if updates and st.button("Save Selected Updates", type="primary"):
+                for bal, minp, cat, note, eid in updates:
+                    c = conn.cursor()
+                    c.execute("UPDATE expenses SET current_balance=?, min_payment=?, category=?, notes=? WHERE id=?", 
+                              (bal, minp, cat, note, eid))
+                conn.commit()
+                st.success(f"Updated {len(updates)} expense(s)")
+                st.session_state.page = 'dashboard'
+                st.rerun()
+            
+            conn.close()
+    
+    if st.button("← Back to Dashboard"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
+# ... existing pages ...
+    st.title("➕ Add Recurring Expense")
+    with st.form("expense_form"):
+        name = st.text_input("Name")
+        amount = st.number_input("Amount", min_value=0.0, format="%.2f")
+        frequency = st.selectbox("How often?", ["Monthly", "Weekly", "Every 2 weeks", "Yearly", "Every 3 months", "Other"])
+        next_due = st.date_input("Next due date")
+        category = st.selectbox("Category", ["Subscription", "Insurance", "Utility", "Debt Payment", "Housing", "Groceries", "Gas", "Medical", "Tolls", "Other"])
+        notes_search = st.text_input("Note (type to filter)")
+        note_options = ["Water", "Electric", "Gas", "Car insurance", "Health insurance", "Rent/Mortgage", "Groceries", "Gas for vehicles", "Phone", "Internet", "Medical bill", "Toll", "Other"]
+        filtered = [n for n in note_options if notes_search.lower() in n.lower()] if notes_search else note_options
+        notes = st.selectbox("Select note", filtered)
+        account_number = st.text_input("Account number (or last 4)")
+        current_balance = st.number_input("Current balance", min_value=0.0, format="%.2f")
+        apr = st.number_input("APR / Interest rate (%)", min_value=0.0, format="%.2f")
+        interest_amount = st.number_input("Interest amount", min_value=0.0, format="%.2f")
+        min_payment = st.number_input("Minimum payment", min_value=0.0, format="%.2f")
+        past_due_amount = st.number_input("Past due amount", min_value=0.0, format="%.2f")
+        past_due_status = st.selectbox("Past due status", ["No", "Yes"])
+        who_paying = st.text_input("Who is paying")
+        
+        submitted = st.form_submit_button("Save Expense")
+        if submitted and name:
+            conn = sqlite3.connect('finance.db')
+            c = conn.cursor()
+            c.execute('''INSERT INTO expenses (name, amount, frequency, next_due, category, notes,
+                         account_number, current_balance, apr, interest_amount, min_payment,
+                         past_due_amount, past_due_status, who_paying, created_by)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                      (name, amount, frequency, str(next_due), category, notes, account_number,
+                       current_balance, apr, interest_amount, min_payment, past_due_amount,
+                       past_due_status, who_paying, st.session_state.username))
+            conn.commit()
+            conn.close()
+            st.success(f"Saved: {name}")
+            st.session_state.page = 'dashboard'
+            st.rerun()
+    if st.button("← Back to Dashboard"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
+# Credits page
+def credits_page():
+    st.title("💵 Update Monthly Credits")
+    with st.form("credits_form"):
+        month = st.text_input("Month (e.g. December 2026)")
+        amount = st.number_input("Total amount contributed this month", min_value=0.0, format="%.2f")
+        notes = st.text_area("Optional note")
+        if st.form_submit_button("Update Credits"):
+            conn = sqlite3.connect('finance.db')
+            c = conn.cursor()
+            c.execute("INSERT INTO credits (month, amount, notes, updated_by, updated_at) VALUES (?,?,?,?,?)",
+                      (month, amount, notes, st.session_state.username, datetime.now().isoformat()))
+            conn.commit()
+            conn.close()
+            st.success("Credits updated")
+            st.session_state.page = 'dashboard'
+            st.rerun()
+    if st.button("← Back"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
+# Unexpected Big Bill page
+def unexpected_page():
+    st.title("🧾 Unexpected Big Bill")
+    with st.form("unexpected_form"):
+        name = st.text_input("Name (e.g. Hospital Bill)")
+        total_owed = st.number_input("Total amount owed", min_value=0.0, format="%.2f")
+        amount_paid = st.number_input("Amount paid so far", min_value=0.0, format="%.2f")
+        remaining = total_owed - amount_paid
+        st.write(f"Remaining: ${remaining:.2f}")
+        due_date = st.date_input("Due / target payoff date")
+        who_paying = st.text_input("Who is paying")
+        category = st.selectbox("Category", ["Medical", "Emergency", "Tolls", "Other"])
+        notes = st.text_area("Notes")
+        status = st.selectbox("Status", ["Open", "Partially Paid", "Paid"])
+        if st.form_submit_button("Save Bill"):
+            conn = sqlite3.connect('finance.db')
+            c = conn.cursor()
+            c.execute('''INSERT INTO unexpected_bills (name, total_owed, amount_paid, remaining, due_date,
+                         who_paying, category, notes, status, created_by)
+                         VALUES (?,?,?,?,?,?,?,?,?,?)''',
+                      (name, total_owed, amount_paid, remaining, str(due_date), who_paying, category, notes, status, st.session_state.username))
+            conn.commit()
+            conn.close()
+            st.success("Saved")
+            st.session_state.page = 'dashboard'
+            st.rerun()
+    if st.button("← Back"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
+# Reports page (basic)
+def reports_page():
+    st.title("📊 Reports & Exports")
+    st.write("Generate and download reports (basic version — full PDF/Excel coming).")
+    
+    conn = sqlite3.connect('finance.db')
+    expenses = pd.read_sql_query("SELECT * FROM expenses", conn)
+    credits = pd.read_sql_query("SELECT * FROM credits", conn)
+    unexpected = pd.read_sql_query("SELECT * FROM unexpected_bills", conn)
+    conn.close()
+    
+    if not expenses.empty:
+        st.subheader("Recurring Expenses")
+        st.dataframe(expenses)
+        csv = expenses.to_csv(index=False)
+        st.download_button("Download Expenses CSV", csv, "expenses.csv", "text/csv")
+    
+    if not unexpected.empty:
+        st.subheader("Unexpected Big Bills")
+        st.dataframe(unexpected)
+    
+    if st.button("← Back"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
+# Settings (basic)
+def settings_page():
+    st.title("⚙️ Settings")
+    if st.session_state.is_admin:
+        st.write("Admin view — last logins and outstanding items (coming soon).")
+    else:
+        st.write("Personal settings (theme and profile picture coming).")
+    if st.button("Logout"):
+        st.session_state.logged_in = False
+        st.session_state.username = None
+        st.rerun()
+    if st.button("← Back"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
+# Simple document organizer
+def organize_document(filename, text=""):
+    filename = filename.lower()
+    text = (text or "").lower()
+    combined = filename + " " + text
+    
+    # Extract year and month (metadata)
+    year = "2026"
+    month = "12"
+    for y in ["2027", "2026", "2025", "2024"]:
+        if y in combined:
+            year = y
+            break
+    months = {"january":"01","february":"02","march":"03","april":"04","may":"05","june":"06",
+              "july":"07","august":"08","september":"09","october":"10","november":"11","december":"12",
+              "jan":"01","feb":"02","mar":"03","apr":"04","jun":"06","jul":"07","aug":"08","sep":"09","oct":"10","nov":"11","dec":"12"}
+    for m, num in months.items():
+        if m in combined:
+            month = num
+            break
+    
+    # Fuzzy + keyword scoring for category
+    scores = {
+        "Bank Statements → Kim → USAA": 0,
+        "Bank Statements → Atlas → USAA": 0,
+        "Car Loans → Kim → Kia → Dupaco": 0,
+        "Insurance → Atlas → Auto-Owners": 0,
+        "Credit Cards → Kim → Chase": 0,
+        "Unexpected Bills → Tolls": 0,
+    }
+    
+    # Keyword boosts
+    if any(x in combined for x in ["usaa", "7677", "classic checking"]):
+        scores["Bank Statements → Kim → USAA"] += 10
+    if any(x in combined for x in ["2566", "atlas"]):
+        scores["Bank Statements → Atlas → USAA"] += 10
+    if any(x in combined for x in ["dupaco", "3911", "kia", "sorento"]):
+        scores["Car Loans → Kim → Kia → Dupaco"] += 10
+    if any(x in combined for x in ["auto-owners", "903606", "automobile"]):
+        scores["Insurance → Atlas → Auto-Owners"] += 10
+    if any(x in combined for x in ["chase", "sapphire", "freedom", "6904", "2742"]):
+        scores["Credit Cards → Kim → Chase"] += 10
+    if "toll" in combined:
+        scores["Unexpected Bills → Tolls"] += 10
+    
+    # Fuzzy boost on filename
+    for folder in scores:
+        key_words = folder.lower().split(" → ")
+        for word in key_words:
+            if len(word) > 3 and fuzz.partial_ratio(word, filename) > 70:
+                scores[folder] += 5
+    
+    best_folder = max(scores, key=scores.get)
+    if scores[best_folder] < 5:
+        best_folder = "Other Documents"
+    
+    return f"{best_folder} → {year} → {month}"
+
+# ... later in monthly_plan display ...
+        for folder, files in sorted(folders.items(), reverse=True):  # newest year/month first
+            with st.expander(folder):
+                for f in files:
+                    st.write(f"• {f}")
+
+def monthly_plan():
+    st.title("📅 Monthly Budget Plan")
+    
+    st.subheader("Report a change")
+    change = st.text_input("What happened? (e.g. 'I didn’t get paid', 'Atlas paid the insurance', 'Verizon was higher')")
+    attached = st.file_uploader("Attach a document (optional)", type=["pdf", "png", "jpg", "jpeg", "csv"])
+    if st.button("Update Plan") and (change or attached):
+        st.session_state.last_change = change or "Document attached"
+        if attached:
+            text = ""
+            if attached.type == "application/pdf":
+                try:
+                    reader = PdfReader(BytesIO(attached.read()))
+                    text = reader.pages[0].extract_text() or ""
+                except:
+                    text = ""
+            folder = organize_document(attached.name, text)
+            if 'organized_docs' not in st.session_state:
+                st.session_state.organized_docs = []
+            st.session_state.organized_docs.append({"name": attached.name, "folder": folder})
+            st.session_state.last_attachment = attached.name
+        st.success("Plan adjusted.")
+    
+    change_text = st.session_state.get("last_change", "").lower()
+    
+    kim_steps = [
+        "1. Update Credits for the month",
+        "2. Pay minimums on all debts (Sapphire Dec 4, Freedom Dec 20, Kia Dec 8, CareCredit 14th)",
+        "3. Send $700 car support (or directly to Auto-Owners if needed)",
+        "4. Cover Unexpected Big Bills (Banner Life ~$1,167, remaining insurance)",
+        "5. Transfer savings ($100 own + $100 kids)",
+        "6. Apply any leftover to highest-APR debt (Avalanche)"
+    ]
+    atlas_steps = [
+        "1. Pay Auto-Owners past due ($1,341.03) and turn on autopay",
+        "2. Pay Nissan and Jeep loans",
+        "3. Pay Illinois Tollway ($511.60 by Dec 10)",
+        "4. Cover regular bills (mortgage, electric, HOA, Discover, AOC)"
+    ]
+    
+    if any(x in change_text for x in ["didn’t get paid", "didnt get paid", "short", "less income", "no pay"]):
+        st.warning("**Income shortfall** — plan adjusted")
+        kim_steps = [
+            "1. Update Credits with the lower amount",
+            "2. **Priority:** Pay minimums on all debts first",
+            "3. Cover only the most urgent Unexpected Big Bills",
+            "4. Pause savings transfers and extra debt payment",
+            "5. Reduce wants spending"
+        ]
+    elif "insurance" in change_text and "paid" in change_text:
+        st.success("**Insurance handled** — plan adjusted")
+        atlas_steps[0] = "1. ~~Pay Auto-Owners~~ (done) — confirm autopay is on"
+    elif any(x in change_text for x in ["verizon", "higher", "more than expected"]):
+        st.info("**Higher bill noted** — plan adjusted")
+        kim_steps.insert(3, "• Account for the higher bill in this month’s spending")
+    
+    st.subheader("Kim’s steps")
+    for s in kim_steps:
+        st.markdown(s)
+    st.subheader("Atlas’s steps")
+    for s in atlas_steps:
+        st.markdown(s)
+    
+    if change_text:
+        st.caption(f"Based on: {st.session_state.get('last_change', '')}")
+    
+    if 'organized_docs' in st.session_state and st.session_state.organized_docs:
+        st.subheader("Organized Documents")
+        folders = {}
+        for doc in st.session_state.organized_docs:
+            folders.setdefault(doc["folder"], []).append(doc["name"])
+        for folder, files in sorted(folders.items(), reverse=True):
+            with st.expander(folder):
+                for f in files:
+                    st.write(f"• {f}")
+    
+    if st.button("← Back"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
+def payoff_plan():
+    st.title("📈 Long-Term Debt Payoff Plan")
+    method = st.radio("Choose method", ["Avalanche (highest APR first)", "Snowball (smallest balance first)", "Combo"])
+    
+    st.markdown("### Based on current data")
+    if "Avalanche" in method:
+        st.markdown("""
+        **Avalanche order (recommended):**
+        1. CareCredit (deferred deadline)
+        2. Amazon
+        3. Chase Sapphire
+        4. Rollins
+        5. Chase Freedom
+        6. GreenState MC
+        7. GreenState personal loan
+        8. Dupaco Kia
+        
+        Estimated debt-free: ~Sep 2028 (Kim only) with extra payments starting Jan 2027.
+        """)
+    elif "Snowball" in method:
+        st.markdown("""
+        **Snowball order:**
+        1. CareCredit
+        2. Rollins
+        3. GreenState MC
+        4. Amazon
+        5. Chase Freedom
+        6. Chase Sapphire
+        7. GreenState personal loan
+        8. Dupaco Kia
+        
+        Estimated debt-free: ~Sep 2028.
+        """)
+    else:
+        st.markdown("""
+        **Combo:**
+        - Pay CareCredit first (deadline)
+        - Then Avalanche on highest APR cards
+        - Keep minimums on low-APR loans (Kia, etc.)
+        """)
+    
+    st.info("Full month-by-month schedule and interest savings can be expanded later.")
+    if st.button("← Back"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
+
+# Main router
+if not st.session_state.logged_in:
+    login_page()
+else:
+    if st.session_state.page == 'dashboard':
+        dashboard()
+    elif st.session_state.page == 'add_expense':
+        add_expense()
+    elif st.session_state.page == 'credits':
+        credits_page()
+    elif st.session_state.page == 'unexpected':
+        unexpected_page()
+    elif st.session_state.page == 'upload':
+        upload_statement()
+    elif st.session_state.page == 'monthly_plan':
+        monthly_plan()
+    elif st.session_state.page == 'payoff_plan':
+        payoff_plan()
+    elif st.session_state.page == 'reports':
+        reports_page()
+    elif st.session_state.page == 'settings':
+        settings_page()
+    else:
+        st.write(f"Page '{st.session_state.page}' coming soon.")
+        if st.button("← Back to Dashboard"):
+            st.session_state.page = 'dashboard'
+            st.rerun()
