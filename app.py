@@ -250,6 +250,14 @@ def dashboard():
             st.caption("Savings goal")
             st.progress(0.0, text="Not set")
     
+    # Simple chart
+    st.caption("Monthly overview")
+    chart_data = pd.DataFrame({
+        "Category": ["Minimums", "Unexpected", "Extra to debt"],
+        "Amount": [7673, 3820, 499]
+    })
+    st.bar_chart(chart_data.set_index("Category"))
+    
     st.markdown("""
     <div style="background:#e8f4fd; color:#1d1d1f; padding:12px 16px; border-radius:10px; border-left:4px solid #007AFF; margin:10px 0;">
     To keep numbers accurate, please mark items as Paid when you pay them and update Credits monthly.
@@ -314,7 +322,7 @@ def dashboard():
             st.session_state.page = 'drive_sync'
             st.rerun()
     
-    col1, col2 = st.columns(2)
+    col1, col2, col3 = st.columns(3)
     with col1:
         if st.button("🎯 Savings Goals"):
             st.session_state.page = 'goals'
@@ -322,6 +330,10 @@ def dashboard():
     with col2:
         if st.button("📁 Organized Files"):
             st.session_state.page = 'organized'
+            st.rerun()
+    with col3:
+        if st.button("⚙️ Settings"):
+            st.session_state.page = 'settings'
             st.rerun()
 
 def upload_statement():
