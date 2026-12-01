@@ -481,7 +481,18 @@ def reports_page():
         df = pd.read_sql_query("SELECT name, amount, frequency, next_due, category, notes, current_balance, min_payment, who_paying FROM expenses", conn)
         st.dataframe(df, use_container_width=True)
         csv = df.to_csv(index=False).encode()
-        st.download_button("Download Expenses CSV", csv, "expenses.csv", "text/csv", key="exp_csv")
+        st.download_button("Download CSV", csv, "expenses.csv", "text/csv", key="exp_csv")
+        
+        # Excel
+        from io import BytesIO
+        excel_buffer = BytesIO()
+        df.to_excel(excel_buffer, index=False, engine='openpyxl')
+        st.download_button("Download Excel", excel_buffer.getvalue(), "expenses.xlsx", 
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="exp_xlsx")
+        
+        # Simple PDF-style text
+        pdf_text = df.to_string(index=False)
+        st.download_button("Download as Text (print to PDF)", pdf_text, "expenses.txt", "text/plain", key="exp_txt")
     
     with tab2:
         st.subheader("Printable Monthly Checklist")
