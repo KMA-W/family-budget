@@ -359,11 +359,10 @@ def upload_statement():
             
             conn.close()
     
-    if st.button("← Back to Dashboard"):
+    if st.button("← Back to Dashboard", key="upload_back"):
         st.session_state.page = 'dashboard'
         st.rerun()
-
-# ... existing pages ...
+def add_expense():
     st.title("➕ Add Recurring Expense")
     with st.form("expense_form"):
         name = st.text_input("Name")
@@ -400,7 +399,7 @@ def upload_statement():
             st.success(f"Saved: {name}")
             st.session_state.page = 'dashboard'
             st.rerun()
-    if st.button("← Back to Dashboard"):
+    if st.button("← Back to Dashboard", key="add_expense_back"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
