@@ -20,23 +20,28 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# Bright Apple-style theme with high-contrast text
+# Bright Apple-style theme — tighter, bolder, uniform buttons
 st.markdown("""
 <style>
     .stApp {
         background-color: #f5f7fa;
         color: #1d1d1f;
     }
+    .block-container {
+        padding-top: 1rem;
+        padding-bottom: 1rem;
+    }
     .stButton > button {
         width: 100%;
-        height: 100px;
-        font-size: 18px;
-        font-weight: 600;
-        border-radius: 20px;
+        height: 110px !important;
+        font-size: 17px !important;
+        font-weight: 700 !important;
+        border-radius: 18px;
         background: linear-gradient(135deg, #007AFF, #5856D6);
         color: white !important;
         border: none;
-        box-shadow: 0 4px 12px rgba(0,122,255,0.3);
+        box-shadow: 0 3px 10px rgba(0,122,255,0.25);
+        margin: 4px 0;
     }
     .stButton > button:hover {
         background: linear-gradient(135deg, #0051D5, #3634A3);
@@ -45,17 +50,23 @@ st.markdown("""
     .summary-card {
         background: white;
         color: #1d1d1f;
-        padding: 20px;
-        border-radius: 16px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-        border-left: 6px solid #007AFF;
+        padding: 16px;
+        border-radius: 14px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+        border-left: 5px solid #007AFF;
+        margin-bottom: 8px;
     }
     .summary-card b {
         color: #1d1d1f;
-        font-size: 16px;
+        font-size: 15px;
+        font-weight: 700;
     }
-    h1, h2, h3, p, div {
+    h1, h2, h3 {
         color: #1d1d1f;
+        margin-bottom: 0.5rem;
+    }
+    .stMarkdown {
+        margin-bottom: 0.4rem;
     }
 </style>
 """, unsafe_allow_html=True)
