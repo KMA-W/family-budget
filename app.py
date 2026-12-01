@@ -20,42 +20,38 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# Strong contrast fix for all widgets
+# Maximum readability override
 st.markdown("""
 <style>
     .stApp { background-color: #ffffff !important; }
-    /* Force dark text on everything */
-    .stApp, .stApp p, .stApp span, .stApp div, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3 {
+    /* Force ALL text dark */
+    .stApp * {
         color: #1d1d1f !important;
     }
-    /* Text inputs */
-    input, textarea, [data-baseweb="input"], [data-baseweb="textarea"] {
-        background-color: #ffffff !important;
-        color: #1d1d1f !important;
-        border: 1px solid #c7c7cc !important;
+    /* Exception: buttons keep white text */
+    .stButton > button, .stButton > button * {
+        color: white !important;
+        background: linear-gradient(135deg, #007AFF, #5856D6) !important;
     }
-    /* File uploader - the dark box */
-    [data-testid="stFileUploader"] {
+    /* Info / success / warning boxes */
+    .stAlert, .stInfo, .stSuccess, .stWarning, .stError {
         background-color: #f2f2f7 !important;
+        color: #1d1d1f !important;
         border: 1px solid #d1d1d6 !important;
-        border-radius: 10px;
     }
-    [data-testid="stFileUploader"] * {
+    .stAlert *, .stInfo *, .stSuccess * {
         color: #1d1d1f !important;
         background-color: transparent !important;
     }
-    [data-testid="stFileUploader"] section {
-        background-color: #f2f2f7 !important;
+    /* Inputs and file uploader */
+    input, textarea, [data-testid="stFileUploader"], [data-testid="stFileUploader"] * {
+        background-color: #ffffff !important;
+        color: #1d1d1f !important;
     }
-    /* Buttons */
-    .stButton > button {
-        height: 100px !important;
-        font-weight: 700 !important;
-        background: linear-gradient(135deg, #007AFF, #5856D6) !important;
-        color: white !important;
-        border-radius: 16px !important;
+    [data-testid="stFileUploader"] {
+        border: 1px solid #d1d1d6 !important;
+        border-radius: 8px;
     }
-    .stButton > button * { color: white !important; }
 </style>
 """, unsafe_allow_html=True)
 
