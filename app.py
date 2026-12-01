@@ -281,8 +281,8 @@ def dashboard():
             st.session_state.page = 'goals'
             st.rerun()
     with col2:
-        if st.button("⚙️ Settings"):
-            st.session_state.page = 'settings'
+        if st.button("📁 Organized Files"):
+            st.session_state.page = 'organized'
             st.rerun()
 
 def upload_statement():
@@ -859,6 +859,21 @@ else:
         reports_page()
     elif st.session_state.page == 'drive_sync':
         google_drive_sync()
+    elif st.session_state.page == 'organized':
+        st.title("📁 Organized Documents")
+        if 'organized_docs' not in st.session_state or not st.session_state.organized_docs:
+            st.info("No documents organized yet. Upload a statement or sync from Google Drive.")
+        else:
+            folders = {}
+            for doc in st.session_state.organized_docs:
+                folders.setdefault(doc["folder"], []).append(doc["name"])
+            for folder, files in sorted(folders.items(), reverse=True):
+                with st.expander(folder):
+                    for f in files:
+                        st.write(f"• {f}")
+        if st.button("← Back", key="org_back"):
+            st.session_state.page = 'dashboard'
+            st.rerun()
     elif st.session_state.page == 'settings':
         settings_page()
     elif st.session_state.page == 'goals':
