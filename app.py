@@ -608,15 +608,6 @@ def google_drive_sync():
                         st.session_state.organized_docs = []
                     st.session_state.organized_docs.append({"name": f['name'], "folder": folder})
                 st.info("Files added to Organized Documents.")
-                st.success(f"Found {len(files)} file(s)")
-                for f in files:
-                    st.write(f"• {f['name']} ({f['mimeType']})")
-                    # Organize it
-                    folder = organize_document(f['name'])
-                    if 'organized_docs' not in st.session_state:
-                        st.session_state.organized_docs = []
-                    st.session_state.organized_docs.append({"name": f['name'], "folder": folder})
-                st.info("Files added to Organized Documents. You can review them on the Monthly Plan page.")
         except Exception as e:
             st.error(f"Sync failed: {str(e)}")
             st.caption("Check that the JSON is valid and the folder is shared with the service account.")
