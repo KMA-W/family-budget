@@ -232,10 +232,14 @@ def dashboard():
         st.markdown(f'<div class="summary-card"><b>Open unexpected bills</b><br>${unexpected_total:,.2f}</div>', unsafe_allow_html=True)
     
     goal_text = "No savings goal set"
-    if 'savings_goal' in st.session_state and st.session_state.savings_goal.get("target", 0) > 0:
-        g = st.session_state.savings_goal
-        goal_text = f"{g['name']} ${g['saved']:,.0f} / ${g['target']:,.0f}"
-    st.markdown(f"**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** {goal_text}")
+    conn = sqlite3.connect('finance.db')
+    c = conn.cursor()
+    c.execute("SELECT name, target, saved FROM savings_goals ORDER BY id DESC LIMIT 1")
+    g = c.fetchone()
+    conn.close()
+    if g and g[1] > 0:
+        goal_text = f"{g[0]} ${g[2]:,.0f} / ${g[1]:,.0f}"
+    st.markdown(f"**Next debt payoff progress:** CareCredit  |  **Savings goal:** {goal_text}")
     
     st.markdown("### Key progress")
     # Only the items the user wants highlighted
