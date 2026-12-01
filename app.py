@@ -96,9 +96,9 @@ def init_db():
     # Outstanding items / tracking
     c.execute('''CREATE TABLE IF NOT EXISTS outstanding
                  (id INTEGER PRIMARY KEY, username TEXT, item TEXT, status TEXT DEFAULT 'open', created_at TEXT)''')
-    # Organized documents table
-    c.execute('''CREATE TABLE IF NOT EXISTS organized_docs
-                 (id INTEGER PRIMARY KEY, name TEXT, folder TEXT, added_at TEXT)''')
+    # Savings goals table
+    c.execute('''CREATE TABLE IF NOT EXISTS savings_goals
+                 (id INTEGER PRIMARY KEY, name TEXT, target REAL, saved REAL, updated_at TEXT)''')
     c.execute('CREATE INDEX IF NOT EXISTS idx_docs_folder ON organized_docs(folder)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_due ON expenses(next_due)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)')
@@ -238,8 +238,28 @@ def dashboard():
     st.markdown(f"**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** {goal_text}")
     
     st.markdown("### Remaining this month")
-    st.progress(0.12, text="CareCredit — $635 left")
-    st.caption("Savings goal will appear here once set")
+    # Top debts progress (Avalanche order)
+    debts_progress = [
+        ("CareCredit", 635, 0.12),
+        ("Amazon", 4467, 0.05),
+        ("Chase Sapphire", 11859, 0.03),
+    ]
+    for name, bal, pct in debts_progress:
+        st.caption(f"{name} — ${bal:,.0f} left")
+        st.progress(pct)
+    
+    # Savings goal from DB
+    conn = sqlite3.connect('finance.db')
+    c = conn.cursor()
+    c.execute("SELECT name, target, saved FROM savings_goals ORDER BY id DESC LIMIT 1")
+    g = c.fetchone()
+    conn.close()
+    if g and g[1] > 0:
+        pct = min(g[2] / g[1], 1.0)
+        st.caption(f"Savings: {g[0]} — ${g[2]:,.0f} / ${g[1]:,.0f}")
+        st.progress(pct)
+    else:
+        st.caption("No savings goal set yet")
     
     st.markdown("""
     <div style="background:#e8f4fd; color:#1d1d1f; padding:12px 16px; border-radius:10px; border-left:4px solid #007AFF; margin:10px 0;">
@@ -317,6 +337,11 @@ def dashboard():
     with col3:
         if st.button("⚙️ Settings"):
             st.session_state.page = 'settings'
+            st.rerun()
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("🔔 Reminders"):
+            st.session_state.page = 'reminders'
             st.rerun()
 
 def upload_statement():
@@ -907,22 +932,26 @@ else:
         settings_page()
     elif st.session_state.page == 'goals':
         st.title("🎯 Savings Goals")
-        if 'savings_goal' not in st.session_state:
-            st.session_state.savings_goal = {"name": "", "target": 0.0, "saved": 0.0}
-        g = st.session_state.savings_goal
+        conn = sqlite3.connect('finance.db')
+        c = conn.cursor()
+        c.execute("SELECT name, target, saved FROM savings_goals ORDER BY id DESC LIMIT 1")
+        row = c.fetchone()
+        current = {"name": row[0] if row else "", "target": row[1] if row else 0.0, "saved": row[2] if row else 0.0}
         with st.form("goal_form"):
-            name = st.text_input("Goal name", value=g["name"] or "Vacation")
-            target = st.number_input("Target amount", value=float(g["target"]), min_value=0.0)
-            saved = st.number_input("Amount saved so far", value=float(g["saved"]), min_value=0.0)
+            name = st.text_input("Goal name", value=current["name"] or "Down Payment House")
+            target = st.number_input("Target amount", value=float(current["target"]), min_value=0.0)
+            saved = st.number_input("Amount saved so far", value=float(current["saved"]), min_value=0.0)
             if st.form_submit_button("Save Goal"):
-                st.session_state.savings_goal = {"name": name, "target": target, "saved": saved}
+                c.execute("DELETE FROM savings_goals")
+                c.execute("INSERT INTO savings_goals (name, target, saved, updated_at) VALUES (?,?,?,?)",
+                          (name, target, saved, datetime.now().isoformat()))
+                conn.commit()
                 st.success("Goal saved")
-        if st.session_state.savings_goal["target"] > 0:
-            pct = min(st.session_state.savings_goal["saved"] / st.session_state.savings_goal["target"], 1.0)
+        conn.close()
+        if current["target"] > 0:
+            pct = min(current["saved"] / current["target"], 1.0)
             st.progress(pct)
-            st.write(f"**{st.session_state.savings_goal['name']}:** ${st.session_state.savings_goal['saved']:,.0f} / ${st.session_state.savings_goal['target']:,.0f}")
-        else:
-            st.info("No savings goal set yet. Add one above.")
+            st.write(f"**{current['name']}:** ${current['saved']:,.0f} / ${current['target']:,.0f}")
         if st.button("← Back", key="goals_back"):
             st.session_state.page = 'dashboard'
             st.rerun()
@@ -967,6 +996,37 @@ else:
         conn.close()
         st.dataframe(df, use_container_width=True)
         if st.button("← Back", key="up_back"):
+            st.session_state.page = 'dashboard'
+            st.rerun()
+    elif st.session_state.page == 'reminders':
+        st.title("🔔 Reminders")
+        st.markdown("Send a reminder when someone is missing an update.")
+        person = st.selectbox("Who needs a reminder?", ["Atlas", "Kim", "Both"])
+        method = st.multiselect("How?", ["Email", "Calendar note", "Text (coming soon)"])
+        message = st.text_area("Message", value="Please update your latest statements and mark paid items.")
+        if st.button("Send Reminder"):
+            conn = sqlite3.connect('finance.db')
+            c = conn.cursor()
+            c.execute('''CREATE TABLE IF NOT EXISTS reminders
+                         (id INTEGER PRIMARY KEY, person TEXT, method TEXT, message TEXT, sent_at TEXT)''')
+            c.execute("INSERT INTO reminders (person, method, message, sent_at) VALUES (?,?,?,?)",
+                      (person, ", ".join(method), message, datetime.now().isoformat()))
+            conn.commit()
+            conn.close()
+            st.success(f"Reminder logged for {person}.")
+            st.info("Full email/calendar/text sending needs API keys. This records it for now.")
+        st.subheader("Recent reminders")
+        try:
+            conn = sqlite3.connect('finance.db')
+            rem = pd.read_sql_query("SELECT person, method, message, sent_at FROM reminders ORDER BY id DESC LIMIT 10", conn)
+            conn.close()
+            if not rem.empty:
+                st.dataframe(rem, use_container_width=True)
+            else:
+                st.caption("No reminders sent yet.")
+        except:
+            st.caption("No reminders yet.")
+        if st.button("← Back", key="rem_back"):
             st.session_state.page = 'dashboard'
             st.rerun()
     else:
