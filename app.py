@@ -237,18 +237,21 @@ def dashboard():
         goal_text = f"{g['name']} ${g['saved']:,.0f} / ${g['target']:,.0f}"
     st.markdown(f"**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** {goal_text}")
     
-    st.markdown("### Remaining this month")
-    # Top debts progress (Avalanche order)
-    debts_progress = [
-        ("CareCredit", 635, 0.12),
-        ("Amazon", 4467, 0.05),
-        ("Chase Sapphire", 11859, 0.03),
-    ]
-    for name, bal, pct in debts_progress:
-        st.caption(f"{name} — ${bal:,.0f} left")
-        st.progress(pct)
+    st.markdown("### Key progress")
+    # Only the items the user wants highlighted
+    st.caption(f"Monthly minimums — ${monthly_min:,.2f}")
+    st.progress(min(monthly_min / 10000, 1.0))
     
-    # Savings goal from DB
+    st.caption(f"Total debt balances — ${total_debt:,.2f}")
+    st.progress(min(total_debt / 200000, 1.0))
+    
+    st.caption(f"Open unexpected bills — ${unexpected_total:,.2f}")
+    st.progress(min(unexpected_total / 5000, 1.0) if unexpected_total else 0.0)
+    
+    st.caption("Next debt payoff: CareCredit — $635 left")
+    st.progress(0.12)
+    
+    # Savings
     conn = sqlite3.connect('finance.db')
     c = conn.cursor()
     c.execute("SELECT name, target, saved FROM savings_goals ORDER BY id DESC LIMIT 1")
@@ -256,10 +259,11 @@ def dashboard():
     conn.close()
     if g and g[1] > 0:
         pct = min(g[2] / g[1], 1.0)
-        st.caption(f"Savings: {g[0]} — ${g[2]:,.0f} / ${g[1]:,.0f}")
+        st.caption(f"Savings goal: {g[0]} — ${g[2]:,.0f} / ${g[1]:,.0f}")
         st.progress(pct)
     else:
-        st.caption("No savings goal set yet")
+        st.caption("Savings goal: Not set")
+        st.progress(0.0)
     
     st.markdown("""
     <div style="background:#e8f4fd; color:#1d1d1f; padding:12px 16px; border-radius:10px; border-left:4px solid #007AFF; margin:10px 0;">
