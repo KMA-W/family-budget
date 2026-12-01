@@ -787,45 +787,45 @@ def payoff_plan():
     st.title("📈 Long-Term Debt Payoff Plan")
     method = st.radio("Choose method", ["Avalanche (highest APR first)", "Snowball (smallest balance first)", "Combo"])
     
-    st.markdown("### Based on current data")
+    st.markdown("### Recommended vs Current Payments")
+    st.caption("Extra $498.85 starts January 2027 and rolls to the highest-priority debt.")
+    
     if "Avalanche" in method:
-        st.markdown("""
-        **Avalanche order (recommended):**
-        1. CareCredit (deferred deadline)
-        2. Amazon
-        3. Chase Sapphire
-        4. Rollins
-        5. Chase Freedom
-        6. GreenState MC
-        7. GreenState personal loan
-        8. Dupaco Kia
-        
-        Estimated debt-free: ~Sep 2028 (Kim only) with extra payments starting Jan 2027.
-        """)
+        data = [
+            {"Debt": "CareCredit", "Current min": 80, "Recommended": 80, "Notes": "Pay first (deferred deadline)"},
+            {"Debt": "Amazon Store Card", "Current min": 204.92, "Recommended": "204.92 + extra", "Notes": "Highest APR after CareCredit"},
+            {"Debt": "Chase Sapphire", "Current min": 358, "Recommended": "358 + remaining extra", "Notes": ""},
+            {"Debt": "Rollins / Orkin", "Current min": 323.90, "Recommended": 323.90, "Notes": ""},
+            {"Debt": "Chase Freedom", "Current min": 294, "Recommended": 294, "Notes": ""},
+            {"Debt": "GreenState MC", "Current min": 90, "Recommended": 90, "Notes": ""},
+            {"Debt": "GreenState loan", "Current min": 429.28, "Recommended": 429.28, "Notes": ""},
+            {"Debt": "Dupaco Kia", "Current min": 464.96, "Recommended": 464.96, "Notes": "Low APR"},
+        ]
+        st.dataframe(pd.DataFrame(data), use_container_width=True)
+        st.success("Avalanche: ~Sep 2028 debt-free, saves ~$19,700 vs minimums only.")
     elif "Snowball" in method:
-        st.markdown("""
-        **Snowball order:**
-        1. CareCredit
-        2. Rollins
-        3. GreenState MC
-        4. Amazon
-        5. Chase Freedom
-        6. Chase Sapphire
-        7. GreenState personal loan
-        8. Dupaco Kia
-        
-        Estimated debt-free: ~Sep 2028.
-        """)
+        data = [
+            {"Debt": "CareCredit", "Current min": 80, "Recommended": 80, "Notes": "Smallest balance"},
+            {"Debt": "Rollins / Orkin", "Current min": 323.90, "Recommended": "323.90 + extra", "Notes": ""},
+            {"Debt": "GreenState MC", "Current min": 90, "Recommended": "90 + extra after", "Notes": ""},
+            {"Debt": "Amazon", "Current min": 204.92, "Recommended": 204.92, "Notes": ""},
+            {"Debt": "Chase Freedom", "Current min": 294, "Recommended": 294, "Notes": ""},
+            {"Debt": "Chase Sapphire", "Current min": 358, "Recommended": 358, "Notes": ""},
+            {"Debt": "GreenState loan", "Current min": 429.28, "Recommended": 429.28, "Notes": ""},
+            {"Debt": "Dupaco Kia", "Current min": 464.96, "Recommended": 464.96, "Notes": ""},
+        ]
+        st.dataframe(pd.DataFrame(data), use_container_width=True)
+        st.info("Snowball: same ~Sep 2028 date, slightly more interest than Avalanche.")
     else:
         st.markdown("""
-        **Combo:**
-        - Pay CareCredit first (deadline)
-        - Then Avalanche on highest APR cards
-        - Keep minimums on low-APR loans (Kia, etc.)
+        **Combo recommendation:**
+        - CareCredit first ($80)
+        - Then put the extra $498.85 on the highest-APR card (Amazon or Sapphire)
+        - Keep all other minimums the same
         """)
     
-    st.info("Full month-by-month schedule and interest savings can be expanded later.")
-    if st.button("← Back", key="nav_back_7"):
+    st.markdown("**Household note:** Atlas’s Nissan, Jeep, Discover, and AOC are not in Kim’s plan above. They can be added later.")
+    if st.button("← Back", key="payoff_back"):
         st.session_state.page = 'dashboard'
         st.rerun()
 
