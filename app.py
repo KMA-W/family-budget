@@ -475,24 +475,46 @@ def reports_page():
 # Settings (basic)
 def google_drive_sync():
     st.title("☁️ Sync from Google Drive")
-    st.markdown("""
-    **One-time setup required:**
-    1. Go to [Google Cloud Console](https://console.cloud.google.com)
-    2. Create a project → Enable **Google Drive API**
-    3. Create a **Service Account** and download the JSON key
-    4. Share your “Family Finance Statements” Drive folder with the service account email
-    5. Upload the JSON key file below (or paste the contents)
-    """)
+    st.markdown("Upload your service account JSON key and paste the Folder ID.")
     
-    key_file = st.file_uploader("Upload service account JSON key", type=["json"])
-    folder_id = st.text_input("Google Drive Folder ID (from the folder URL)")
+    key_file = st.file_uploader("Service account JSON key", type=["json"])
+    folder_id = st.text_input("Google Drive Folder ID", value="17HI_tnuC65cvBV4BC9XXhBjryvl0Di4r")
     
-    if st.button("Sync Now") and key_file and folder_id:
-        st.info("Google Drive sync is ready in the code. Full automatic pull will run once the key and folder are connected.")
-        st.success("Connection test placeholder — real sync activates after credentials are saved.")
-        # In production this would use google-api-python-client to list and download files
+    if st.button("Sync Now", type="primary") and key_file and folder_id:
+        try:
+            from google.oauth2 import service_account
+            from googleapiclient.discovery import build
+            import json
+            
+            key_data = json.load(key_file)
+            credentials = service_account.Credentials.from_service_account_info(
+                key_data, scopes=['https://www.googleapis.com/auth/drive.readonly']
+            )
+            service = build('drive', 'v3', credentials=credentials)
+            
+            results = service.files().list(
+                q=f"'{folder_id}' in parents and trashed=false",
+                pageSize=20,
+                fields="files(id, name, mimeType, modifiedTime)"
+            ).execute()
+            files = results.get('files', [])
+            
+            if not files:
+                st.warning("No files found in the folder. Make sure the service account has access.")
+            else:
+                st.success(f"Found {len(files)} file(s)")
+                for f in files:
+                    st.write(f"• {f['name']} ({f['mimeType']})")
+                    # Organize it
+                    folder = organize_document(f['name'])
+                    if 'organized_docs' not in st.session_state:
+                        st.session_state.organized_docs = []
+                    st.session_state.organized_docs.append({"name": f['name'], "folder": folder})
+                st.info("Files added to Organized Documents. You can review them on the Monthly Plan page.")
+        except Exception as e:
+            st.error(f"Sync failed: {str(e)}")
+            st.caption("Check that the JSON is valid and the folder is shared with the service account.")
     
-    st.caption("After setup, new statements dropped in the Drive folder can be pulled and organized automatically.")
     if st.button("← Back"):
         st.session_state.page = 'dashboard'
         st.rerun()
