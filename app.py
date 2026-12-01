@@ -83,6 +83,12 @@ def init_db():
     # Outstanding items / tracking
     c.execute('''CREATE TABLE IF NOT EXISTS outstanding
                  (id INTEGER PRIMARY KEY, username TEXT, item TEXT, status TEXT DEFAULT 'open', created_at TEXT)''')
+    # Indexes for faster lookups
+    c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_who ON expenses(who_paying)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_due ON expenses(next_due)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_unexpected_status ON unexpected_bills(status)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)')
     conn.commit()
     conn.close()
 
@@ -99,9 +105,26 @@ def seed_data():
                   ("kim", hash_password("password"), "kim@example.com", 1))
         c.execute("INSERT INTO users (username, password_hash, email, is_admin) VALUES (?,?,?,?)",
                   ("atlas", hash_password("password"), "atlas@example.com", 0))
-    # Seed expenses only if empty
-    c.execute("SELECT COUNT(*) FROM expenses")
-    if c.fetchone()[0] == 0:
+    # Always ensure key Atlas + household items exist
+    atlas_items = [
+        ("Nissan loan", 450, "Monthly", "2026-12-15", "Debt Payment", "Atlas vehicle", "", 18500, 6.5, 0, 450, 0, "No", "Atlas", "system"),
+        ("Jeep loan", 520, "Monthly", "2026-12-15", "Debt Payment", "Atlas vehicle", "", 22000, 7.2, 0, 520, 0, "No", "Atlas", "system"),
+        ("Auto-Owners insurance", 670, "Monthly", "2026-12-16", "Insurance", "Past due, autopay off", "54-903606-01", 1341.03, 0, 0, 670, 1341.03, "Yes", "Atlas", "system"),
+        ("Discover card", 150, "Monthly", "", "Debt Payment", "Atlas", "", 3200, 22.0, 0, 150, 0, "No", "Atlas", "system"),
+        ("AOC / other", 80, "Monthly", "", "Debt Payment", "Atlas", "", 900, 18.0, 0, 80, 0, "No", "Atlas", "system"),
+        ("Aqua Finance RV", 350, "Monthly", "2026-12-20", "Debt Payment", "RV payment", "", 28000, 9.5, 0, 350, 0, "No", "Atlas", "system"),
+        ("Mortgage", 1800, "Monthly", "", "Housing", "Household", "", 0, 0, 0, 0, 0, "No", "Atlas", "system"),
+        ("Electric", 180, "Monthly", "", "Utility", "", "", 0, 0, 0, 0, 0, "No", "Atlas", "system"),
+        ("HOA", 75, "Monthly", "", "Housing", "", "", 0, 0, 0, 0, 0, "No", "Atlas", "system"),
+    ]
+    for item in atlas_items:
+        c.execute("SELECT COUNT(*) FROM expenses WHERE name=?", (item[0],))
+        if c.fetchone()[0] == 0:
+            c.execute('''INSERT INTO expenses (name, amount, frequency, next_due, category, notes,
+                         account_number, current_balance, apr, interest_amount, min_payment,
+                         past_due_amount, past_due_status, who_paying, created_by)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', item)
+    conn.commit()
         expenses = [
             ("Chase Sapphire Preferred (...6904)", 358, "Monthly", "2026-12-04", "Debt Payment", "Autopay on", "6904", 11858.99, 23.9, 0, 358, 0, "No", "Kim", "system"),
             ("Chase Freedom Unlimited (...2742)", 294, "Monthly", "2026-12-20", "Debt Payment", "Autopay on", "2742", 11099.58, 19.2, 0, 294, 0, "No", "Kim", "system"),
@@ -113,6 +136,12 @@ def seed_data():
             ("Rollins / Orkin", 323.90, "Monthly", "", "Debt Payment", "21%", "", 3208.44, 21, 0, 323.90, 0, "No", "Kim", "system"),
             ("Verizon", 453.37, "Monthly", "", "Utility", "Currently high", "", 0, 0, 0, 0, 0, "No", "Kim", "system"),
             ("Car support to Atlas", 700, "Monthly", "", "Other", "Covers portion of Nissan/Jeep/insurance", "", 0, 0, 0, 0, 0, "No", "Kim", "system"),
+            ("Nissan loan", 450, "Monthly", "2026-12-15", "Debt Payment", "Atlas vehicle", "", 18500, 6.5, 0, 450, 0, "No", "Atlas", "system"),
+            ("Jeep loan", 520, "Monthly", "2026-12-15", "Debt Payment", "Atlas vehicle", "", 22000, 7.2, 0, 520, 0, "No", "Atlas", "system"),
+            ("Auto-Owners insurance", 670, "Monthly", "2026-12-16", "Insurance", "Past due, autopay off", "54-903606-01", 1341.03, 0, 0, 670, 1341.03, "Yes", "Atlas", "system"),
+            ("Discover card", 150, "Monthly", "", "Debt Payment", "Atlas", "", 3200, 22.0, 0, 150, 0, "No", "Atlas", "system"),
+            ("AOC / other", 80, "Monthly", "", "Debt Payment", "Atlas", "", 900, 18.0, 0, 80, 0, "No", "Atlas", "system"),
+            ("Aqua Finance RV", 350, "Monthly", "2026-12-20", "Debt Payment", "RV payment", "", 28000, 9.5, 0, 350, 0, "No", "Atlas", "system"),
         ]
         c.executemany('''INSERT INTO expenses (name, amount, frequency, next_due, category, notes,
                          account_number, current_balance, apr, interest_amount, min_payment,
