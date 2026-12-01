@@ -467,6 +467,25 @@ def reports_page():
 def settings_page():
     st.title("⚙️ Settings")
     if st.session_state.is_admin:
+        st.subheader("Add a family member")
+        with st.form("add_user"):
+            new_user = st.text_input("Username")
+            new_pass = st.text_input("Temporary password", type="password")
+            new_email = st.text_input("Email (optional)")
+            make_admin = st.checkbox("Make admin")
+            if st.form_submit_button("Create Account"):
+                if new_user and new_pass:
+                    conn = sqlite3.connect('finance.db')
+                    c = conn.cursor()
+                    try:
+                        c.execute("INSERT INTO users (username, password_hash, email, is_admin) VALUES (?,?,?,?)",
+                                  (new_user, hash_password(new_pass), new_email, 1 if make_admin else 0))
+                        conn.commit()
+                        st.success(f"Account created for {new_user}")
+                    except:
+                        st.error("Username already exists")
+                    conn.close()
+        st.markdown("---")
         st.write("Admin view — last logins and outstanding items (coming soon).")
     else:
         st.write("Personal settings (theme and profile picture coming).")
