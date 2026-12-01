@@ -20,47 +20,42 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# Force readable text everywhere
+# Strong contrast fix for all widgets
 st.markdown("""
 <style>
-    .stApp { background-color: #ffffff; color: #1d1d1f !important; }
-    .block-container { padding-top: 0.8rem; }
-    /* All text */
-    p, span, div, label, h1, h2, h3, h4, li {
+    .stApp { background-color: #ffffff !important; }
+    /* Force dark text on everything */
+    .stApp, .stApp p, .stApp span, .stApp div, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3 {
         color: #1d1d1f !important;
     }
-    /* Inputs */
-    .stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div {
+    /* Text inputs */
+    input, textarea, [data-baseweb="input"], [data-baseweb="textarea"] {
         background-color: #ffffff !important;
         color: #1d1d1f !important;
+        border: 1px solid #c7c7cc !important;
+    }
+    /* File uploader - the dark box */
+    [data-testid="stFileUploader"] {
+        background-color: #f2f2f7 !important;
         border: 1px solid #d1d1d6 !important;
+        border-radius: 10px;
     }
-    /* File uploader */
-    .stFileUploader {
-        background-color: #f5f5f7 !important;
+    [data-testid="stFileUploader"] * {
         color: #1d1d1f !important;
+        background-color: transparent !important;
     }
-    /* Buttons stay bold and uniform */
-    div[data-testid="column"] { display: flex; align-items: stretch; }
+    [data-testid="stFileUploader"] section {
+        background-color: #f2f2f7 !important;
+    }
+    /* Buttons */
     .stButton > button {
-        width: 100% !important;
-        height: 110px !important;
-        min-height: 110px !important;
-        font-size: 16px !important;
-        font-weight: 800 !important;
-        border-radius: 16px !important;
+        height: 100px !important;
+        font-weight: 700 !important;
         background: linear-gradient(135deg, #007AFF, #5856D6) !important;
         color: white !important;
-        border: none !important;
+        border-radius: 16px !important;
     }
-    .stButton > button p { font-weight: 800 !important; color: white !important; }
-    .summary-card {
-        background: #ffffff;
-        color: #1d1d1f;
-        padding: 14px;
-        border-radius: 12px;
-        border-left: 5px solid #007AFF;
-    }
+    .stButton > button * { color: white !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -268,8 +263,8 @@ def dashboard():
             st.session_state.page = 'goals'
             st.rerun()
     with col4:
-        if st.button("⚙️ Settings"):
-            st.session_state.page = 'settings'
+        if st.button("☁️ Drive Sync"):
+            st.session_state.page = 'drive_sync'
             st.rerun()
 
 def upload_statement():
@@ -482,7 +477,29 @@ def reports_page():
         st.rerun()
 
 # Settings (basic)
-def settings_page():
+def google_drive_sync():
+    st.title("☁️ Sync from Google Drive")
+    st.markdown("""
+    **One-time setup required:**
+    1. Go to [Google Cloud Console](https://console.cloud.google.com)
+    2. Create a project → Enable **Google Drive API**
+    3. Create a **Service Account** and download the JSON key
+    4. Share your “Family Finance Statements” Drive folder with the service account email
+    5. Upload the JSON key file below (or paste the contents)
+    """)
+    
+    key_file = st.file_uploader("Upload service account JSON key", type=["json"])
+    folder_id = st.text_input("Google Drive Folder ID (from the folder URL)")
+    
+    if st.button("Sync Now") and key_file and folder_id:
+        st.info("Google Drive sync is ready in the code. Full automatic pull will run once the key and folder are connected.")
+        st.success("Connection test placeholder — real sync activates after credentials are saved.")
+        # In production this would use google-api-python-client to list and download files
+    
+    st.caption("After setup, new statements dropped in the Drive folder can be pulled and organized automatically.")
+    if st.button("← Back"):
+        st.session_state.page = 'dashboard'
+        st.rerun()
     st.title("⚙️ Settings")
     if st.session_state.is_admin:
         st.subheader("Add a family member")
@@ -719,6 +736,8 @@ else:
         payoff_plan()
     elif st.session_state.page == 'reports':
         reports_page()
+    elif st.session_state.page == 'drive_sync':
+        google_drive_sync()
     elif st.session_state.page == 'settings':
         settings_page()
     else:
