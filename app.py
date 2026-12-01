@@ -20,45 +20,46 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# Force uniform button size and bold text
+# Force readable text everywhere
 st.markdown("""
 <style>
-    .stApp { background-color: #f5f7fa; color: #1d1d1f; }
-    .block-container { padding-top: 0.8rem; padding-bottom: 0.5rem; }
-    div[data-testid="column"] {
-        display: flex;
-        align-items: stretch;
+    .stApp { background-color: #ffffff; color: #1d1d1f !important; }
+    .block-container { padding-top: 0.8rem; }
+    /* All text */
+    p, span, div, label, h1, h2, h3, h4, li {
+        color: #1d1d1f !important;
     }
-    .stButton {
-        width: 100%;
-        height: 100%;
+    /* Inputs */
+    .stTextInput input, .stTextArea textarea, .stNumberInput input, .stSelectbox div {
+        background-color: #ffffff !important;
+        color: #1d1d1f !important;
+        border: 1px solid #d1d1d6 !important;
     }
+    /* File uploader */
+    .stFileUploader {
+        background-color: #f5f5f7 !important;
+        color: #1d1d1f !important;
+    }
+    /* Buttons stay bold and uniform */
+    div[data-testid="column"] { display: flex; align-items: stretch; }
     .stButton > button {
         width: 100% !important;
-        height: 120px !important;
-        min-height: 120px !important;
+        height: 110px !important;
+        min-height: 110px !important;
         font-size: 16px !important;
         font-weight: 800 !important;
         border-radius: 16px !important;
         background: linear-gradient(135deg, #007AFF, #5856D6) !important;
         color: white !important;
         border: none !important;
-        box-shadow: 0 3px 8px rgba(0,122,255,0.2);
-        white-space: normal !important;
-        line-height: 1.2 !important;
     }
-    .stButton > button p {
-        font-weight: 800 !important;
-        font-size: 16px !important;
-        margin: 0;
-    }
+    .stButton > button p { font-weight: 800 !important; color: white !important; }
     .summary-card {
-        background: white;
+        background: #ffffff;
         color: #1d1d1f;
         padding: 14px;
         border-radius: 12px;
         border-left: 5px solid #007AFF;
-        margin-bottom: 6px;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -191,16 +192,26 @@ def login_page():
 def dashboard():
     st.title(f"💰 Welcome, {st.session_state.username}")
     
+    # Pull real data
+    conn = sqlite3.connect('finance.db')
+    exp_df = pd.read_sql_query("SELECT amount, current_balance FROM expenses", conn)
+    unexp_df = pd.read_sql_query("SELECT remaining FROM unexpected_bills WHERE status='Open'", conn)
+    conn.close()
+    
+    monthly_min = exp_df['amount'].sum() if not exp_df.empty else 0
+    total_debt = exp_df['current_balance'].sum() if not exp_df.empty else 0
+    unexpected_total = unexp_df['remaining'].sum() if not unexp_df.empty else 0
+    
     # Top summary section
     col1, col2, col3 = st.columns(3)
     with col1:
-        st.markdown('<div class="summary-card"><b>Credits this month</b><br>$0.00</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="summary-card"><b>Monthly minimums</b><br>${monthly_min:,.2f}</div>', unsafe_allow_html=True)
     with col2:
-        st.markdown('<div class="summary-card"><b>Spending this month</b><br>$0.00</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="summary-card"><b>Total debt balances</b><br>${total_debt:,.2f}</div>', unsafe_allow_html=True)
     with col3:
-        st.markdown('<div class="summary-card"><b>Remaining</b><br>$0.00</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="summary-card"><b>Open unexpected bills</b><br>${unexpected_total:,.2f}</div>', unsafe_allow_html=True)
     
-    st.markdown("**Next debt payoff progress:** Credit Card 1 — 0%  |  **Savings goal:** Vacation $0 / $3,000")
+    st.markdown("**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** Vacation $0 / $3,000")
     st.info("To keep numbers accurate, please mark items as Paid when you pay them and update Credits monthly.")
     
     st.markdown("---")
