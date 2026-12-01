@@ -32,12 +32,18 @@ st.markdown("""
         background: linear-gradient(135deg, #007AFF, #5856D6) !important;
     }
     
-    /* Date input and all form controls */
-    .stDateInput input, .stDateInput div, [data-baseweb="input"], 
-    input[type="date"], .stSelectbox, .stNumberInput {
+    /* Login and all text inputs - force light */
+    .stTextInput > div > div > input,
+    .stTextInput input,
+    input[type="text"],
+    input[type="password"] {
         background-color: #ffffff !important;
         color: #1d1d1f !important;
         border: 1px solid #c7c7cc !important;
+        border-radius: 8px !important;
+    }
+    .stTextInput label {
+        color: #1d1d1f !important;
     }
     .stDateInput * {
         background-color: #ffffff !important;
