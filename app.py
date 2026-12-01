@@ -221,6 +221,22 @@ def dashboard():
         g = st.session_state.savings_goal
         goal_text = f"{g['name']} ${g['saved']:,.0f} / ${g['target']:,.0f}"
     st.markdown(f"**Next debt payoff progress:** CareCredit & Chase cards  |  **Savings goal:** {goal_text}")
+    
+    # Progress bars
+    c1, c2 = st.columns(2)
+    with c1:
+        st.caption("Next debt progress")
+        st.progress(0.12, text="CareCredit starting")
+    with c2:
+        if 'savings_goal' in st.session_state and st.session_state.savings_goal.get("target", 0) > 0:
+            g = st.session_state.savings_goal
+            pct = min(g["saved"] / max(g["target"], 1), 1.0)
+            st.caption(g["name"])
+            st.progress(pct, text=f"{pct*100:.0f}%")
+        else:
+            st.caption("Savings goal")
+            st.progress(0.0, text="Not set")
+    
     st.markdown("""
     <div style="background:#e8f4fd; color:#1d1d1f; padding:12px 16px; border-radius:10px; border-left:4px solid #007AFF; margin:10px 0;">
     To keep numbers accurate, please mark items as Paid when you pay them and update Credits monthly.
