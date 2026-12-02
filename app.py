@@ -162,6 +162,7 @@ def seed_data():
         ("Mortgage", 1800, "Monthly", "", "Housing", "Household", "", 0, 0, 0, 0, 0, "No", "Atlas", "system"),
         ("Electric", 180, "Monthly", "", "Utility", "", "", 0, 0, 0, 0, 0, "No", "Atlas", "system"),
         ("HOA", 75, "Monthly", "", "Housing", "", "", 0, 0, 0, 0, 0, "No", "Atlas", "system"),
+        ("ATRX film series", 500, "Monthly", "", "Other", "$2,500 of $5,000 paid; ends ~May 2027", "", 2500, 0, 0, 500, 0, "No", "Kim", "system"),
     ]
     for item in atlas_items:
         c.execute("SELECT COUNT(*) FROM expenses WHERE name=?", (item[0],))
@@ -313,6 +314,10 @@ def dashboard():
     
     st.caption("Next debt payoff: CareCredit — $635 left")
     st.progress(0.12)
+    
+    # ATRX progress
+    st.caption("ATRX film series — $2,500 of $5,000 paid")
+    st.progress(0.5)
     
     # Savings
     conn = sqlite3.connect('finance.db')
@@ -1064,9 +1069,17 @@ else:
                 st.success(f"{choice} marked paid. Next due set to {new_due}.")
         # Show recent history
         st.subheader("Recent payments")
-        hist = pd.read_sql_query("SELECT expense_name, amount, paid_date, paid_by FROM payment_history ORDER BY id DESC LIMIT 15", conn)
+        hist = pd.read_sql_query("SELECT id, expense_name, amount, paid_date, paid_by FROM payment_history ORDER BY id DESC LIMIT 20", conn)
         if not hist.empty:
-            st.dataframe(hist, use_container_width=True)
+            st.dataframe(hist.drop(columns=["id"]), use_container_width=True)
+            to_delete = st.selectbox("Remove a payment", ["—"] + [f"{r['id']} - {r['expense_name']} ({r['paid_date'][:10]})" for _, r in hist.iterrows()])
+            if to_delete != "—" and st.button("Delete selected payment"):
+                pid = int(to_delete.split(" - ")[0])
+                c = conn.cursor()
+                c.execute("DELETE FROM payment_history WHERE id=?", (pid,))
+                conn.commit()
+                st.success("Payment removed")
+                st.rerun()
         else:
             st.caption("No payments recorded yet.")
         conn.close()
