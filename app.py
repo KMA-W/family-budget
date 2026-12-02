@@ -854,6 +854,8 @@ def monthly_plan():
             "4. Pause savings transfers and extra debt payment",
             "5. Reduce wants spending"
         ]
+    elif any(x in change_text for x in ["irs", "tax", "taxes"]):
+        st.warning("**IRS / tax payment noted.** Add it as a new expense under Add Expense so it shows in the totals and reminders.")
     elif "insurance" in change_text and "paid" in change_text:
         st.success("**Insurance handled** — plan adjusted")
         atlas_steps[0] = "1. ~~Pay Auto-Owners~~ (done) — confirm autopay is on"
