@@ -609,7 +609,11 @@ def reports_page():
     
     with tab1:
         st.subheader("All Expenses")
+        sort_by = st.selectbox("Sort by", ["Name", "Due date", "Amount", "Who is paying", "Balance"], key="rep_sort")
+        order = st.radio("Order", ["Ascending", "Descending"], horizontal=True, key="rep_order")
         df = pd.read_sql_query("SELECT name, amount, frequency, next_due, category, notes, current_balance, min_payment, who_paying FROM expenses", conn)
+        col_map = {"Name": "name", "Due date": "next_due", "Amount": "amount", "Who is paying": "who_paying", "Balance": "current_balance"}
+        df = df.sort_values(by=col_map[sort_by], ascending=(order == "Ascending"), na_position="last")
         st.dataframe(df, use_container_width=True)
         csv = df.to_csv(index=False).encode()
         st.download_button("Download CSV", csv, "expenses.csv", "text/csv", key="exp_csv")
