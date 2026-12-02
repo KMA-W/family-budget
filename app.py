@@ -267,7 +267,9 @@ def check_upcoming_bills():
         st.warning("**Past due:** " + ", ".join([f"{r['name']} ({r['who_paying']})" for r in past[:5]]))
     if soon:
         st.info("**Due within 7 days:** " + ", ".join([f"{r['name']} on {r['next_due']}" for r in soon[:5]]))
+def dashboard():
     st.title(f"💰 Welcome, {st.session_state.username}")
+    check_upcoming_bills()
     
     # Pull real data
     conn = sqlite3.connect('finance.db')
