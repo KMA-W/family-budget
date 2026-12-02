@@ -96,9 +96,10 @@ def init_db():
     # Outstanding items / tracking
     c.execute('''CREATE TABLE IF NOT EXISTS outstanding
                  (id INTEGER PRIMARY KEY, username TEXT, item TEXT, status TEXT DEFAULT 'open', created_at TEXT)''')
-    # Savings goals table
-    c.execute('''CREATE TABLE IF NOT EXISTS savings_goals
-                 (id INTEGER PRIMARY KEY, name TEXT, target REAL, saved REAL, updated_at TEXT)''')
+    # Payment history
+    c.execute('''CREATE TABLE IF NOT EXISTS payment_history
+                 (id INTEGER PRIMARY KEY, expense_id INTEGER, expense_name TEXT, amount REAL,
+                  paid_date TEXT, paid_by TEXT)''')
     c.execute('CREATE INDEX IF NOT EXISTS idx_docs_folder ON organized_docs(folder)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_due ON expenses(next_due)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)')
@@ -242,7 +243,30 @@ def login_page():
             st.success("Reset instructions sent (demo mode). In full version this emails a secure link.")
 
 # Dashboard
-def dashboard():
+def check_upcoming_bills():
+    """Show automatic reminders for bills due soon or past due."""
+    conn = sqlite3.connect('finance.db')
+    df = pd.read_sql_query("SELECT name, next_due, amount, who_paying, past_due_status FROM expenses WHERE next_due != ''", conn)
+    conn.close()
+    if df.empty:
+        return
+    from datetime import datetime, timedelta
+    today = datetime.now().date()
+    soon = []
+    past = []
+    for _, row in df.iterrows():
+        try:
+            due = datetime.strptime(str(row['next_due'])[:10], "%Y-%m-%d").date()
+            if due < today or row['past_due_status'] == 'Yes':
+                past.append(row)
+            elif due <= today + timedelta(days=7):
+                soon.append(row)
+        except:
+            pass
+    if past:
+        st.warning("**Past due:** " + ", ".join([f"{r['name']} ({r['who_paying']})" for r in past[:5]]))
+    if soon:
+        st.info("**Due within 7 days:** " + ", ".join([f"{r['name']} on {r['next_due']}" for r in soon[:5]]))
     st.title(f"💰 Welcome, {st.session_state.username}")
     
     # Pull real data
@@ -891,7 +915,27 @@ def payoff_plan():
         - Keep all other minimums the same
         """)
     
-    st.markdown("**Household note:** Atlas’s Nissan, Jeep, Discover, and AOC are not in Kim’s plan above. They can be added later.")
+    st.markdown("**Household note:** Full household plan (Kim + Atlas) is below.")
+    
+    st.subheader("Full Household Avalanche (Kim + Atlas)")
+    household = [
+        {"#": 1, "Debt": "CareCredit", "Whose": "Kim", "Balance": 635, "APR": "deferred", "Min": 80, "Paid off": "Jan 2027"},
+        {"#": 2, "Debt": "Amazon", "Whose": "Kim", "Balance": 4467, "APR": "26.7%", "Min": 205, "Paid off": "May 2027"},
+        {"#": 3, "Debt": "Chase Sapphire", "Whose": "Kim", "Balance": 11859, "APR": "23.9%", "Min": 358, "Paid off": "Oct 2027"},
+        {"#": 4, "Debt": "Rollins", "Whose": "Kim", "Balance": 3208, "APR": "21%", "Min": 324, "Paid off": "Oct 2027"},
+        {"#": 5, "Debt": "Chase Freedom", "Whose": "Kim", "Balance": 11100, "APR": "19.2%", "Min": 294, "Paid off": "Jan 2028"},
+        {"#": 6, "Debt": "GreenState MC", "Whose": "Kim", "Balance": 4455, "APR": "16.3%", "Min": 90, "Paid off": "Feb 2028"},
+        {"#": 7, "Debt": "Discover", "Whose": "Atlas", "Balance": 9765, "APR": "15.7%", "Min": 198, "Paid off": "Apr 2028"},
+        {"#": 8, "Debt": "AOC", "Whose": "Atlas", "Balance": 8463, "APR": "14.8%", "Min": 229, "Paid off": "Jun 2028"},
+        {"#": 9, "Debt": "GreenState loan", "Whose": "Kim", "Balance": 12766, "APR": "12.5%", "Min": 429, "Paid off": "Jul 2028"},
+        {"#": 10, "Debt": "Dupaco Kia", "Whose": "Kim", "Balance": 28725, "APR": "8.8%", "Min": 465, "Paid off": "Dec 2028"},
+        {"#": 11, "Debt": "Nissan", "Whose": "Atlas", "Balance": 32537, "APR": "7.7%", "Min": 585, "Paid off": "Apr 2029"},
+        {"#": 12, "Debt": "GreenState $204", "Whose": "Atlas", "Balance": 8704, "APR": "6.8%", "Min": 204, "Paid off": "May 2029"},
+        {"#": 13, "Debt": "Jeep", "Whose": "Atlas", "Balance": 39788, "APR": "6.8%", "Min": 685, "Paid off": "Aug 2029"},
+    ]
+    st.dataframe(pd.DataFrame(household), use_container_width=True)
+    st.success("Household Avalanche: ~Aug 2029, saves ~$30,500 vs minimums only.")
+    
     if st.button("← Back", key="payoff_back"):
         st.session_state.page = 'dashboard'
         st.rerun()
@@ -998,16 +1042,32 @@ else:
             st.rerun()
     elif st.session_state.page == 'mark_paid':
         st.title("✅ Mark as Paid")
-        st.write("Nothing is marked paid yet. Select an item below when you pay it.")
         conn = sqlite3.connect('finance.db')
-        df = pd.read_sql_query("SELECT id, name, amount, next_due FROM expenses", conn)
-        conn.close()
-        if not df.empty:
-            choice = st.selectbox("Choose expense", df['name'].tolist())
-            if st.button("Mark this one Paid"):
-                st.success(f"{choice} marked as paid for this cycle.")
-        else:
+        df = pd.read_sql_query("SELECT id, name, amount, next_due, past_due_status FROM expenses", conn)
+        if df.empty:
             st.write("No expenses found.")
+        else:
+            choice = st.selectbox("Choose expense", df['name'].tolist())
+            selected = df[df['name'] == choice].iloc[0]
+            st.write(f"Current due: {selected['next_due'] or 'not set'} | Past due: {selected['past_due_status']}")
+            if st.button("Mark this one Paid"):
+                from datetime import datetime, timedelta
+                new_due = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
+                c = conn.cursor()
+                c.execute("UPDATE expenses SET next_due=?, past_due_status='No', past_due_amount=0 WHERE id=?",
+                          (new_due, int(selected['id'])))
+                c.execute("INSERT INTO payment_history (expense_id, expense_name, amount, paid_date, paid_by) VALUES (?,?,?,?,?)",
+                          (int(selected['id']), choice, float(selected['amount']), datetime.now().isoformat(), st.session_state.username))
+                conn.commit()
+                st.success(f"{choice} marked paid. Next due set to {new_due}.")
+        # Show recent history
+        st.subheader("Recent payments")
+        hist = pd.read_sql_query("SELECT expense_name, amount, paid_date, paid_by FROM payment_history ORDER BY id DESC LIMIT 15", conn)
+        if not hist.empty:
+            st.dataframe(hist, use_container_width=True)
+        else:
+            st.caption("No payments recorded yet.")
+        conn.close()
         if st.button("← Back", key="paid_back"):
             st.session_state.page = 'dashboard'
             st.rerun()
@@ -1023,9 +1083,14 @@ else:
             st.rerun()
     elif st.session_state.page == 'all_expenses':
         st.title("📋 All Expenses")
+        sort_by = st.selectbox("Sort by", ["Name", "Due date", "Amount", "Who is paying", "Balance"])
+        order = st.radio("Order", ["Ascending", "Descending"], horizontal=True)
         conn = sqlite3.connect('finance.db')
-        df = pd.read_sql_query("SELECT name, amount, next_due, current_balance, category, who_paying FROM expenses ORDER BY who_paying, name", conn)
+        df = pd.read_sql_query("SELECT name, amount, next_due, current_balance, category, who_paying FROM expenses", conn)
         conn.close()
+        col_map = {"Name": "name", "Due date": "next_due", "Amount": "amount", "Who is paying": "who_paying", "Balance": "current_balance"}
+        ascending = order == "Ascending"
+        df = df.sort_values(by=col_map[sort_by], ascending=ascending, na_position="last")
         st.dataframe(df, use_container_width=True)
         if st.button("← Back", key="all_back2"):
             st.session_state.page = 'dashboard'
@@ -1042,6 +1107,21 @@ else:
     elif st.session_state.page == 'reminders':
         st.title("🔔 Reminders")
         st.markdown("Send a reminder when someone is missing an update.")
+        st.subheader("Email addresses")
+        with st.form("email_form"):
+            kim_email = st.text_input("Kim's email")
+            atlas_email = st.text_input("Atlas's email")
+            if st.form_submit_button("Save Emails"):
+                conn = sqlite3.connect('finance.db')
+                c = conn.cursor()
+                if kim_email:
+                    c.execute("INSERT OR REPLACE INTO user_emails (username, email) VALUES (?,?)", ("kim", kim_email))
+                if atlas_email:
+                    c.execute("INSERT OR REPLACE INTO user_emails (username, email) VALUES (?,?)", ("atlas", atlas_email))
+                conn.commit()
+                conn.close()
+                st.success("Emails saved")
+        
         person = st.selectbox("Who needs a reminder?", ["Atlas", "Kim", "Both"])
         method = st.multiselect("How?", ["Email", "Calendar note", "Text (coming soon)"])
         message = st.text_area("Message", value="Please update your latest statements and mark paid items.")
@@ -1055,19 +1135,21 @@ else:
             conn.commit()
             conn.close()
             
-            # Try real email if selected
             if "Email" in method:
-                # Map person to email (you can expand this)
-                emails = {"Atlas": "atlas@example.com", "Kim": "kim@example.com"}
-                to = emails.get(person, "")
-                if to and to != "atlas@example.com":  # placeholder
+                conn = sqlite3.connect('finance.db')
+                c = conn.cursor()
+                c.execute("SELECT email FROM user_emails WHERE username=?", (person.lower(),))
+                row = c.fetchone()
+                conn.close()
+                to = row[0] if row else ""
+                if to:
                     ok, result = send_reminder_email(to, "Family Finance Reminder", message)
                     if ok:
                         st.success("Email sent!")
                     else:
                         st.warning(f"Email not sent: {result}")
                 else:
-                    st.info("Email address not configured yet. Reminder logged.")
+                    st.info("No email saved for this person. Enter it above.")
             else:
                 st.success(f"Reminder logged for {person}.")
             if "Calendar note" in method:
